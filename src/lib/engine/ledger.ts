@@ -28,14 +28,17 @@ export interface TransactionFilters {
 
 /**
  * Calculates the current balance of a single account from its opening balance and transactions.
+ * Transactions dated before trackingStartDate are ignored so they don't alter opening balances.
  */
 export function calculateAccountBalance(
   account: Account,
-  transactions: Transaction[]
+  transactions: Transaction[],
+  trackingStartDate?: string
 ): Paise {
   let balance = account.openingBalance;
   for (const tx of transactions) {
     if (tx.accountId !== account.id) continue;
+    if (trackingStartDate && tx.date < trackingStartDate) continue;
     switch (tx.type) {
       case 'income':
       case 'transferIn':
@@ -53,10 +56,12 @@ export function calculateAccountBalance(
 /**
  * Calculates total balance, savings balance, and spendable balance across all accounts.
  * Transfers are never counted as income or expense.
+ * Transactions dated before trackingStartDate are excluded from balance calculations.
  */
 export function calculateBalances(
   accounts: Account[],
-  transactions: Transaction[]
+  transactions: Transaction[],
+  trackingStartDate?: string
 ): LedgerBalances {
   const accountBalances: Record<string, Paise> = {};
   let totalOpeningBalance = 0;
@@ -64,7 +69,7 @@ export function calculateBalances(
 
   for (const acc of accounts) {
     totalOpeningBalance += acc.openingBalance;
-    const bal = calculateAccountBalance(acc, transactions);
+    const bal = calculateAccountBalance(acc, transactions, trackingStartDate);
     accountBalances[acc.id] = bal;
     if (acc.type === 'savings') {
       savingsBalance += bal;
@@ -74,6 +79,7 @@ export function calculateBalances(
   let totalIncome = 0;
   let totalExpenses = 0;
   for (const tx of transactions) {
+    if (trackingStartDate && tx.date < trackingStartDate) continue;
     if (tx.type === 'income') {
       totalIncome += tx.amount;
     } else if (tx.type === 'expense') {

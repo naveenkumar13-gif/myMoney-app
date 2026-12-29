@@ -4,11 +4,15 @@ import { create } from 'zustand';
 import type {
   Account,
   AccountType,
+  Allocation,
+  Budget,
+  BudgetMethod,
   Category,
   CategoryType,
   ChangeLog,
   LedgerData,
   Paise,
+  TemplateItem,
   Transaction,
 } from '@/types/models';
 import { createInitialLedgerData } from '@/lib/defaults';
@@ -69,6 +73,14 @@ interface LedgerState {
   hydrate: () => void;
   clearStorageError: () => void;
   updateTrackingStartDate: (date: string) => boolean;
+  updateSalarySettings: (input: { salaryAmount: Paise; salaryDay: number }) => boolean;
+  updateDefaultTemplate: (template: TemplateItem[]) => boolean;
+  saveBudget: (input: {
+    periodStart: string;
+    periodEnd: string;
+    method: BudgetMethod;
+    allocations: Array<Omit<Allocation, 'budgetId'>>;
+  }) => boolean;
   addAccount: (name: string, type: AccountType, openingBalance: Paise) => boolean;
   updateAccount: (
     accountId: string,
@@ -132,6 +144,112 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
       changeLogs: [
         ...data.changeLogs,
         makeChangeLog('Settings', 'trackingStartDate', 'update', before, date),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  updateSalarySettings: ({ salaryAmount, salaryDay }) => {
+    if (salaryAmount < 0 || !Number.isInteger(salaryAmount)) return false;
+    if (salaryDay < 1 || salaryDay > 31 || !Number.isInteger(salaryDay)) return false;
+    const { data, repository } = get();
+    const before = {
+      salaryAmount: data.settings.salaryAmount,
+      salaryDay: data.settings.salaryDay,
+    };
+    const nextSettings = {
+      ...data.settings,
+      salaryAmount,
+      salaryDay,
+    };
+    const nextData: LedgerData = {
+      ...data,
+      settings: nextSettings,
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Settings', 'salary', 'update', before, {
+          salaryAmount,
+          salaryDay,
+        }),
+      ],
+    };
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  updateDefaultTemplate: (template) => {
+    const { data, repository } = get();
+    const before = data.settings.defaultTemplate;
+    const nextData: LedgerData = {
+      ...data,
+      settings: {
+        ...data.settings,
+        defaultTemplate: template.map((item) => ({ ...item })),
+      },
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Settings', 'defaultTemplate', 'update', before, template),
+      ],
+    };
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  saveBudget: ({ periodStart, periodEnd, method, allocations }) => {
+    const { data, repository } = get();
+    const existingBudget = data.budgets.find(
+      (b) => b.periodStart === periodStart && b.periodEnd === periodEnd
+    );
+
+    const budgetId = existingBudget ? existingBudget.id : makeId('budget');
+    const nextBudget: Budget = existingBudget
+      ? { ...existingBudget, method }
+      : {
+          id: budgetId,
+          periodStart,
+          periodEnd,
+          status: 'active',
+          method,
+        };
+
+    const nextAllocationsForBudget: Allocation[] = allocations.map((a) => ({
+      ...a,
+      budgetId,
+    }));
+
+    const otherBudgets = data.budgets.filter((b) => b.id !== budgetId);
+    const otherAllocations = data.allocations.filter((a) => a.budgetId !== budgetId);
+
+    const nextData: LedgerData = {
+      ...data,
+      budgets: [...otherBudgets, nextBudget],
+      allocations: [...otherAllocations, ...nextAllocationsForBudget],
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog(
+          'Budget',
+          budgetId,
+          existingBudget ? 'update' : 'create',
+          existingBudget ?? null,
+          { budget: nextBudget, allocations: nextAllocationsForBudget }
+        ),
       ],
     };
 

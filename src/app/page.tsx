@@ -9,7 +9,11 @@ import { useLedgerStore } from '@/store/ledgerStore';
 
 export default function HomePage() {
   const data = useLedgerStore((s) => s.data);
-  const balances = calculateBalances(data.accounts, data.transactions);
+  const balances = calculateBalances(
+    data.accounts,
+    data.transactions,
+    data.settings.trackingStartDate
+  );
 
   return (
     <AppShell>

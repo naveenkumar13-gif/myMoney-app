@@ -32,8 +32,13 @@ export default function TransactionsPage() {
   const deleteTransaction = useLedgerStore((s) => s.deleteTransaction);
 
   const balances = useMemo(
-    () => calculateBalances(data.accounts, data.transactions),
-    [data.accounts, data.transactions]
+    () =>
+      calculateBalances(
+        data.accounts,
+        data.transactions,
+        data.settings.trackingStartDate
+      ),
+    [data.accounts, data.transactions, data.settings.trackingStartDate]
   );
 
   const defaultMainAccountId =

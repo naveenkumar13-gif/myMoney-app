@@ -163,6 +163,43 @@ describe('ledger calculations', () => {
     expect(isBeforeTrackingStartDate('2026-12-02', '2026-12-01')).toBe(false);
   });
 
+  it('ignores transactions dated before trackingStartDate in balances while keeping them in history', () => {
+    const txs: Transaction[] = [
+      {
+        id: 'tx-pre',
+        accountId: 'acc-main',
+        categoryId: 'cat-groceries',
+        type: 'expense',
+        amount: rupeesToPaise(1500),
+        date: '2026-11-25',
+        description: 'Pre-start expense',
+        paymentMethod: 'UPI',
+        source: '',
+      },
+      {
+        id: 'tx-post',
+        accountId: 'acc-main',
+        categoryId: 'cat-groceries',
+        type: 'expense',
+        amount: rupeesToPaise(500),
+        date: '2026-12-02',
+        description: 'Post-start expense',
+        paymentMethod: 'UPI',
+        source: '',
+      },
+    ];
+
+    // History still includes both
+    expect(filterTransactions(txs, {})).toHaveLength(2);
+
+    // Balances ignore tx-pre when trackingStartDate is 2026-12-01
+    const res = calculateBalances([mainAcc, savingsAcc], txs, '2026-12-01');
+    expect(res.totalExpenses).toBe(rupeesToPaise(500));
+    expect(res.totalBalance).toBe(rupeesToPaise(3500));
+    expect(res.spendableBalance).toBe(rupeesToPaise(3500));
+    expect(calculateAccountBalance(mainAcc, txs, '2026-12-01')).toBe(rupeesToPaise(3500));
+  });
+
   it('filters transactions by date, type, category, and search query', () => {
     const txs: Transaction[] = [
       {

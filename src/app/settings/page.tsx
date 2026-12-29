@@ -18,6 +18,7 @@ import type { Account, AccountType, CategoryType, LedgerData } from '@/types/mod
 export default function SettingsPage() {
   const data = useLedgerStore((s) => s.data);
   const updateTrackingStartDate = useLedgerStore((s) => s.updateTrackingStartDate);
+  const updateSalarySettings = useLedgerStore((s) => s.updateSalarySettings);
   const addAccount = useLedgerStore((s) => s.addAccount);
   const updateAccount = useLedgerStore((s) => s.updateAccount);
   const addCategory = useLedgerStore((s) => s.addCategory);
@@ -26,6 +27,11 @@ export default function SettingsPage() {
 
   const [trackingDateInput, setTrackingDateInput] = useState(data.settings.trackingStartDate);
   const [trackingSaved, setTrackingSaved] = useState(false);
+
+  const [salaryInput, setSalaryInput] = useState(String(paiseToRupees(data.settings.salaryAmount)));
+  const [salaryDayInput, setSalaryDayInput] = useState(String(data.settings.salaryDay));
+  const [salaryError, setSalaryError] = useState<string | null>(null);
+  const [salarySaved, setSalarySaved] = useState(false);
 
   // Account edit / add state
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
@@ -183,6 +189,25 @@ export default function SettingsPage() {
     }
   }
 
+  function handleSaveSalarySettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSalaryError(null);
+    const parsedSalary = parseRupeesInput(salaryInput);
+    if (!parsedSalary.ok || parsedSalary.paise < 0) {
+      setSalaryError(parsedSalary.ok ? 'Salary cannot be negative.' : parsedSalary.error);
+      return;
+    }
+    const day = Number(salaryDayInput);
+    if (!Number.isInteger(day) || day < 1 || day > 31) {
+      setSalaryError('Salary day must be between 1 and 31.');
+      return;
+    }
+    if (updateSalarySettings({ salaryAmount: parsedSalary.paise, salaryDay: day })) {
+      setSalarySaved(true);
+      setTimeout(() => setSalarySaved(false), 2500);
+    }
+  }
+
   return (
     <AppShell>
       <div className="space-y-8">
@@ -218,6 +243,52 @@ export default function SettingsPage() {
               Save Date
             </button>
             {trackingSaved && (
+              <span className="text-xs font-medium text-emerald-700">Saved!</span>
+            )}
+          </form>
+        </section>
+
+        {/* Salary & Budget Cycle */}
+        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div>
+            <h3 className="text-lg font-semibold text-slate-900">Salary & Budget Cycle</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Each budget month runs from your salary day to the day before the next salary day.
+            </p>
+          </div>
+          {salaryError && (
+            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              {salaryError}
+            </div>
+          )}
+          <form onSubmit={handleSaveSalarySettings} className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">Monthly Salary (₹)</label>
+              <input
+                type="text"
+                value={salaryInput}
+                onChange={(e) => setSalaryInput(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">Salary Day (1–31)</label>
+              <input
+                type="number"
+                min={1}
+                max={31}
+                value={salaryDayInput}
+                onChange={(e) => setSalaryDayInput(e.target.value)}
+                className="w-28 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+            >
+              Save Salary Settings
+            </button>
+            {salarySaved && (
               <span className="text-xs font-medium text-emerald-700">Saved!</span>
             )}
           </form>
