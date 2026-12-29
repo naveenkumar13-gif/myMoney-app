@@ -19,8 +19,8 @@ const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, ready: true },
   { href: '/transactions', label: 'Transactions', icon: ArrowLeftRight, ready: true },
   { href: '/budget', label: 'Budget', icon: PieChart, ready: true },
-  { href: '/adjustments', label: 'Adjustments', icon: SlidersHorizontal, ready: false },
-  { href: '/months', label: 'Months', icon: CalendarRange, ready: false },
+  { href: '/adjustments', label: 'Adjustments', icon: SlidersHorizontal, ready: true },
+  { href: '/months', label: 'Months', icon: CalendarRange, ready: true },
   { href: '/settings', label: 'Settings & Backup', icon: Settings, ready: true },
 ] as const;
 

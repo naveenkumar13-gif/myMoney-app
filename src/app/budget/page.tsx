@@ -10,7 +10,7 @@ import {
   getBudgetPeriodForDate,
   validateBudgetTotal,
 } from '@/lib/engine/budget';
-import { calculateBalances } from '@/lib/engine/ledger';
+import { summarizeBudgetPeriod } from '@/lib/engine/periods';
 import { formatINR, paiseToRupees, rupeesToPaise } from '@/lib/money';
 import { useLedgerStore } from '@/store/ledgerStore';
 import type { Allocation, BudgetMethod, TemplateItem } from '@/types/models';
@@ -139,27 +139,34 @@ export default function BudgetPage() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
 
-  const balances = useMemo(
+  const periodSummary = useMemo(
     () =>
-      calculateBalances(
+      summarizeBudgetPeriod(
+        period.periodStart,
+        period.periodEnd,
         data.accounts,
         data.transactions,
+        data.settings.salaryAmount,
         data.settings.trackingStartDate
       ),
-    [data.accounts, data.transactions, data.settings.trackingStartDate]
+    [
+      period.periodStart,
+      period.periodEnd,
+      data.accounts,
+      data.transactions,
+      data.settings.salaryAmount,
+      data.settings.trackingStartDate,
+    ]
   );
 
-  // Available funds: salary + spendable balance (or at least salaryAmount if no opening balance yet)
-  const availableFunds = Math.max(
-    data.settings.salaryAmount,
-    balances.spendableBalance + data.settings.salaryAmount
-  );
+  const effectiveSalary = periodSummary.effectiveSalary;
+  const availableFunds = periodSummary.availableWithCarryForward;
 
   const computedAllocations: Allocation[] = useMemo(() => {
     const budgetId = existingBudget?.id ?? 'preview';
     if (method === 'percentage') {
       const paiseMap = allocateByPercentage(
-        data.settings.salaryAmount,
+        effectiveSalary,
         rows.map((r) => ({ categoryId: r.categoryId, percent: r.percent, priority: r.priority }))
       );
       return rows.map((r) => ({
@@ -177,8 +184,8 @@ export default function BudgetPage() {
     return rows.map((r) => {
       const amount = Math.max(0, rupeesToPaise(Number(r.amountRupees) || 0));
       const percent =
-        data.settings.salaryAmount > 0
-          ? Math.round((amount / data.settings.salaryAmount) * 1000) / 10
+        effectiveSalary > 0
+          ? Math.round((amount / effectiveSalary) * 1000) / 10
           : 0;
       return {
         budgetId,
@@ -191,7 +198,7 @@ export default function BudgetPage() {
         weekly: r.weekly,
       };
     });
-  }, [existingBudget?.id, method, rows, data.settings.salaryAmount]);
+  }, [existingBudget?.id, method, rows, effectiveSalary]);
 
   const budgetValidation = useMemo(
     () => validateBudgetTotal(computedAllocations, availableFunds),
@@ -243,7 +250,7 @@ export default function BudgetPage() {
     setRows(
       buildRowsFromTemplate(
         data.settings.defaultTemplate,
-        data.settings.salaryAmount,
+        effectiveSalary,
         budgetableCategories
       )
     );
@@ -303,9 +310,9 @@ export default function BudgetPage() {
               <span className="font-mono font-medium">
                 {period.periodStart} to {period.periodEnd}
               </span>{' '}
-              · Monthly Salary:{' '}
+              · {periodSummary.hasReceivedSalary ? 'Actual Salary Received:' : 'Planned Salary:'}{' '}
               <span className="font-mono font-medium">
-                {formatINR(data.settings.salaryAmount)}
+                {formatINR(effectiveSalary)}
               </span>
             </p>
           </div>

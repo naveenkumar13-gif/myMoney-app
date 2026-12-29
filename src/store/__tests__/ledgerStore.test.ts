@@ -75,4 +75,94 @@ describe('ledgerStore linked transfers', () => {
     expect(deleted).toBe(true);
     expect(useLedgerStore.getState().data.transactions).toHaveLength(0);
   });
+
+  it('rejecting a proposal changes nothing; approving updates allocations and creates zero transactions', () => {
+    const store = useLedgerStore.getState();
+    store.saveBudget({
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-31',
+      method: 'fixed',
+      allocations: [
+        {
+          categoryId: 'cat-family',
+          amount: rupeesToPaise(5000),
+          percent: 50,
+          locked: false,
+          priority: 2,
+          minimum: rupeesToPaise(5000),
+          weekly: false,
+        },
+        {
+          categoryId: 'cat-entertainment',
+          amount: rupeesToPaise(5000),
+          percent: 50,
+          locked: false,
+          priority: 1,
+          minimum: 0,
+          weekly: true,
+        },
+      ],
+    });
+
+    const budgetId = useLedgerStore.getState().data.budgets[0].id;
+
+    // 1. Create and reject
+    useLedgerStore.getState().createProposal({
+      budgetId,
+      reason: 'Reject test',
+      items: [
+        {
+          categoryId: 'cat-family',
+          oldAmount: rupeesToPaise(5000),
+          newAmount: rupeesToPaise(7000),
+          difference: rupeesToPaise(2000),
+        },
+        {
+          categoryId: 'cat-entertainment',
+          oldAmount: rupeesToPaise(5000),
+          newAmount: rupeesToPaise(3000),
+          difference: rupeesToPaise(-2000),
+        },
+      ],
+    });
+
+    const rejectedId = useLedgerStore.getState().data.proposals[0].id;
+    expect(useLedgerStore.getState().rejectProposal(rejectedId)).toBe(true);
+    expect(useLedgerStore.getState().data.proposals[0].status).toBe('rejected');
+    expect(
+      useLedgerStore.getState().data.allocations.find((a) => a.categoryId === 'cat-family')?.amount
+    ).toBe(rupeesToPaise(5000));
+    expect(useLedgerStore.getState().data.transactions).toHaveLength(0);
+
+    // 2. Create and approve
+    useLedgerStore.getState().createProposal({
+      budgetId,
+      reason: 'Approve test',
+      items: [
+        {
+          categoryId: 'cat-family',
+          oldAmount: rupeesToPaise(5000),
+          newAmount: rupeesToPaise(7000),
+          difference: rupeesToPaise(2000),
+        },
+        {
+          categoryId: 'cat-entertainment',
+          oldAmount: rupeesToPaise(5000),
+          newAmount: rupeesToPaise(3000),
+          difference: rupeesToPaise(-2000),
+        },
+      ],
+    });
+
+    const approvedId = useLedgerStore.getState().data.proposals[1].id;
+    expect(useLedgerStore.getState().approveProposal(approvedId)).toBe(true);
+    expect(useLedgerStore.getState().data.proposals[1].status).toBe('approved');
+    expect(
+      useLedgerStore.getState().data.allocations.find((a) => a.categoryId === 'cat-family')?.amount
+    ).toBe(rupeesToPaise(7000));
+    expect(
+      useLedgerStore.getState().data.allocations.find((a) => a.categoryId === 'cat-entertainment')?.amount
+    ).toBe(rupeesToPaise(3000));
+    expect(useLedgerStore.getState().data.transactions).toHaveLength(0);
+  });
 });

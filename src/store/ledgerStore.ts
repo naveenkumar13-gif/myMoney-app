@@ -12,6 +12,8 @@ import type {
   ChangeLog,
   LedgerData,
   Paise,
+  Proposal,
+  ProposalItem,
   TemplateItem,
   Transaction,
 } from '@/types/models';
@@ -81,6 +83,14 @@ interface LedgerState {
     method: BudgetMethod;
     allocations: Array<Omit<Allocation, 'budgetId'>>;
   }) => boolean;
+  createProposal: (input: {
+    budgetId: string;
+    reason: string;
+    items: ProposalItem[];
+  }) => boolean;
+  updateProposalItems: (proposalId: string, items: ProposalItem[]) => boolean;
+  approveProposal: (proposalId: string) => boolean;
+  rejectProposal: (proposalId: string) => boolean;
   addAccount: (name: string, type: AccountType, openingBalance: Paise) => boolean;
   updateAccount: (
     accountId: string,
@@ -250,6 +260,155 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
           existingBudget ?? null,
           { budget: nextBudget, allocations: nextAllocationsForBudget }
         ),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  createProposal: ({ budgetId, reason, items }) => {
+    const { data, repository } = get();
+    const proposal: Proposal = {
+      id: makeId('prop'),
+      budgetId,
+      reason: reason.trim(),
+      items,
+      status: 'pending',
+    };
+    const nextData: LedgerData = {
+      ...data,
+      proposals: [...data.proposals, proposal],
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Proposal', proposal.id, 'create', null, proposal),
+      ],
+    };
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  updateProposalItems: (proposalId, items) => {
+    const { data, repository } = get();
+    const existing = data.proposals.find((p) => p.id === proposalId);
+    if (!existing || existing.status !== 'pending') return false;
+
+    const updated: Proposal = { ...existing, items };
+    const nextData: LedgerData = {
+      ...data,
+      proposals: data.proposals.map((p) => (p.id === proposalId ? updated : p)),
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Proposal', proposalId, 'update', existing, updated),
+      ],
+    };
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  approveProposal: (proposalId) => {
+    const { data, repository } = get();
+    const proposal = data.proposals.find((p) => p.id === proposalId);
+    if (!proposal || proposal.status !== 'pending') return false;
+
+    const itemByCat = new Map(proposal.items.map((item) => [item.categoryId, item]));
+    const existingBudgetAllocs = data.allocations.filter(
+      (a) => a.budgetId === proposal.budgetId
+    );
+    const existingCatIds = new Set(existingBudgetAllocs.map((a) => a.categoryId));
+
+    const updatedBudgetAllocs: Allocation[] = existingBudgetAllocs.map((alloc) => {
+      const item = itemByCat.get(alloc.categoryId);
+      if (!item) return alloc;
+      return { ...alloc, amount: item.newAmount };
+    });
+
+    // Add any new category introduced by the proposal
+    for (const item of proposal.items) {
+      if (!existingCatIds.has(item.categoryId) && item.newAmount > 0) {
+        updatedBudgetAllocs.push({
+          budgetId: proposal.budgetId,
+          categoryId: item.categoryId,
+          amount: item.newAmount,
+          percent: 0,
+          locked: false,
+          priority: 10,
+          minimum: 0,
+          weekly: false,
+        });
+      }
+    }
+
+    const otherAllocs = data.allocations.filter(
+      (a) => a.budgetId !== proposal.budgetId
+    );
+    const approvedProposal: Proposal = {
+      ...proposal,
+      status: 'approved',
+      approvedAt: new Date().toISOString(),
+    };
+
+    // Approval never creates transactions.
+    const nextData: LedgerData = {
+      ...data,
+      allocations: [...otherAllocs, ...updatedBudgetAllocs],
+      proposals: data.proposals.map((p) =>
+        p.id === proposalId ? approvedProposal : p
+      ),
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog(
+          'Proposal',
+          proposalId,
+          'approve',
+          { proposal, allocations: existingBudgetAllocs },
+          { proposal: approvedProposal, allocations: updatedBudgetAllocs }
+        ),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  rejectProposal: (proposalId) => {
+    const { data, repository } = get();
+    const proposal = data.proposals.find((p) => p.id === proposalId);
+    if (!proposal || proposal.status !== 'pending') return false;
+
+    const rejectedProposal: Proposal = {
+      ...proposal,
+      status: 'rejected',
+    };
+
+    const nextData: LedgerData = {
+      ...data,
+      proposals: data.proposals.map((p) =>
+        p.id === proposalId ? rejectedProposal : p
+      ),
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Proposal', proposalId, 'reject', proposal, rejectedProposal),
       ],
     };
 
