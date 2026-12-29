@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** Money is always stored as integer paise (1 INR = 100 paise). */
 export type Paise = number;
@@ -30,6 +30,7 @@ export interface TemplateItem {
 export interface Settings {
   salaryAmount: Paise;
   salaryDay: number; // 1..31
+  trackingStartDate: string; // YYYY-MM-DD
   currency: 'INR';
   defaultTemplate: TemplateItem[];
 }

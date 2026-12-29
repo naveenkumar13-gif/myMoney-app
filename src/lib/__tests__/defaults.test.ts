@@ -33,10 +33,11 @@ describe('default seeds', () => {
     expect(totalAmount).toBe(rupeesToPaise(20000));
   });
 
-  it('creates initial ledger data with schemaVersion 1', () => {
+  it('creates initial ledger data with schemaVersion 2 and trackingStartDate', () => {
     const data = createInitialLedgerData();
-    expect(data.schemaVersion).toBe(1);
+    expect(data.schemaVersion).toBe(2);
     expect(data.settings.currency).toBe('INR');
+    expect(data.settings.trackingStartDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(data.transactions).toEqual([]);
   });
 });

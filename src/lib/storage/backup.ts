@@ -1,4 +1,7 @@
 import { SCHEMA_VERSION, type LedgerData } from '@/types/models';
+import { getTodayIsoDate } from '@/lib/defaults';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface BackupEnvelope {
   app: 'MyMoney';
@@ -49,6 +52,13 @@ export function validateLedgerData(
     }
     if (!isInt(raw.settings.salaryDay) || raw.settings.salaryDay < 1 || raw.settings.salaryDay > 31) {
       errors.push('settings.salaryDay must be an integer between 1 and 31.');
+    }
+    if (
+      isInt(raw.schemaVersion) &&
+      raw.schemaVersion >= 2 &&
+      (!isString(raw.settings.trackingStartDate) || !ISO_DATE_RE.test(raw.settings.trackingStartDate))
+    ) {
+      errors.push('settings.trackingStartDate must be YYYY-MM-DD.');
     }
     if (raw.settings.currency !== 'INR') {
       errors.push('settings.currency must be "INR".');
@@ -166,7 +176,27 @@ export function validateLedgerData(
     return { ok: false, errors };
   }
 
-  return { ok: true, data: raw as unknown as LedgerData };
+  return { ok: true, data: migrateLedgerData(raw as unknown as LedgerData) };
+}
+
+export function migrateLedgerData(data: LedgerData): LedgerData {
+  if (data.schemaVersion === 1) {
+    const trackingStartDate =
+      typeof data.settings.trackingStartDate === 'string' &&
+      ISO_DATE_RE.test(data.settings.trackingStartDate)
+        ? data.settings.trackingStartDate
+        : getTodayIsoDate();
+
+    return {
+      ...data,
+      schemaVersion: SCHEMA_VERSION,
+      settings: {
+        ...data.settings,
+        trackingStartDate,
+      },
+    };
+  }
+  return data;
 }
 
 export function exportBackupJson(data: LedgerData, now = new Date()): string {

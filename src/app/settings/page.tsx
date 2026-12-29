@@ -17,11 +17,15 @@ import type { Account, AccountType, CategoryType, LedgerData } from '@/types/mod
 
 export default function SettingsPage() {
   const data = useLedgerStore((s) => s.data);
+  const updateTrackingStartDate = useLedgerStore((s) => s.updateTrackingStartDate);
   const addAccount = useLedgerStore((s) => s.addAccount);
   const updateAccount = useLedgerStore((s) => s.updateAccount);
   const addCategory = useLedgerStore((s) => s.addCategory);
   const toggleCategoryActive = useLedgerStore((s) => s.toggleCategoryActive);
   const importBackupData = useLedgerStore((s) => s.importBackupData);
+
+  const [trackingDateInput, setTrackingDateInput] = useState(data.settings.trackingStartDate);
+  const [trackingSaved, setTrackingSaved] = useState(false);
 
   // Account edit / add state
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
@@ -171,15 +175,53 @@ export default function SettingsPage() {
     }
   }
 
+  function handleSaveTrackingDate(e: React.FormEvent) {
+    e.preventDefault();
+    if (updateTrackingStartDate(trackingDateInput)) {
+      setTrackingSaved(true);
+      setTimeout(() => setTrackingSaved(false), 2500);
+    }
+  }
+
   return (
     <AppShell>
       <div className="space-y-8">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Settings & Backup</h2>
           <p className="text-sm text-slate-600 mt-1">
-            Manage accounts, opening balances, categories, and JSON backups.
+            Manage tracking start date, accounts, opening balances, categories, and JSON backups.
           </p>
         </div>
+
+        {/* Tracking Start Date */}
+        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div>
+            <h3 className="text-lg font-semibold text-slate-900">Tracking Start Date</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Opening balances reflect your money on this date. Transactions dated before it will show a warning.
+            </p>
+          </div>
+          <form onSubmit={handleSaveTrackingDate} className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={trackingDateInput}
+                onChange={(e) => setTrackingDateInput(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+            >
+              Save Date
+            </button>
+            {trackingSaved && (
+              <span className="text-xs font-medium text-emerald-700">Saved!</span>
+            )}
+          </form>
+        </section>
 
         {/* Accounts & Opening Balances */}
         <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">

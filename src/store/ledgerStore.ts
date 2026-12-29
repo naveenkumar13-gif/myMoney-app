@@ -9,6 +9,7 @@ import type {
   ChangeLog,
   LedgerData,
   Paise,
+  Transaction,
 } from '@/types/models';
 import { createInitialLedgerData } from '@/lib/defaults';
 import { defaultRepository } from '@/lib/storage/localStorageRepository';
@@ -39,6 +40,27 @@ function makeChangeLog(
   };
 }
 
+export interface TransactionInput {
+  accountId: string;
+  categoryId: string;
+  type: 'income' | 'expense';
+  amount: Paise;
+  date: string;
+  description: string;
+  paymentMethod: string;
+  source: string;
+}
+
+export interface TransferInput {
+  fromAccountId: string;
+  toAccountId: string;
+  amount: Paise;
+  date: string;
+  description: string;
+  paymentMethod: string;
+  categoryId?: string;
+}
+
 interface LedgerState {
   data: LedgerData;
   isHydrated: boolean;
@@ -46,6 +68,7 @@ interface LedgerState {
   repository: LedgerRepository;
   hydrate: () => void;
   clearStorageError: () => void;
+  updateTrackingStartDate: (date: string) => boolean;
   addAccount: (name: string, type: AccountType, openingBalance: Paise) => boolean;
   updateAccount: (
     accountId: string,
@@ -53,6 +76,11 @@ interface LedgerState {
   ) => boolean;
   addCategory: (name: string, type: CategoryType) => boolean;
   toggleCategoryActive: (categoryId: string) => boolean;
+  addTransaction: (input: TransactionInput) => boolean;
+  updateTransaction: (txId: string, updates: TransactionInput) => boolean;
+  addTransfer: (input: TransferInput) => boolean;
+  updateTransfer: (txId: string, input: TransferInput) => boolean;
+  deleteTransaction: (txId: string) => boolean;
   importBackupData: (incoming: LedgerData) => boolean;
 }
 
@@ -88,6 +116,33 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
   },
 
   clearStorageError: () => set({ storageError: null }),
+
+  updateTrackingStartDate: (date) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const { data, repository } = get();
+    const before = data.settings.trackingStartDate;
+    if (before === date) return true;
+
+    const nextData: LedgerData = {
+      ...data,
+      settings: {
+        ...data.settings,
+        trackingStartDate: date,
+      },
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Settings', 'trackingStartDate', 'update', before, date),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
 
   addAccount: (name, type, openingBalance) => {
     const { data, repository } = get();
@@ -198,6 +253,220 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
       changeLogs: [
         ...data.changeLogs,
         makeChangeLog('Category', categoryId, 'update', existing, updated),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  addTransaction: (input) => {
+    if (input.amount <= 0) return false;
+    const { data, repository } = get();
+    const tx: Transaction = {
+      id: makeId('tx'),
+      accountId: input.accountId,
+      categoryId: input.categoryId,
+      type: input.type,
+      amount: input.amount,
+      date: input.date,
+      description: input.description.trim(),
+      paymentMethod: input.paymentMethod.trim(),
+      source: input.source.trim(),
+    };
+
+    const nextData: LedgerData = {
+      ...data,
+      transactions: [...data.transactions, tx],
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Transaction', tx.id, 'create', null, tx),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  updateTransaction: (txId, updates) => {
+    if (updates.amount <= 0) return false;
+    const { data, repository } = get();
+    const existing = data.transactions.find((t) => t.id === txId);
+    if (!existing) return false;
+
+    const updated: Transaction = {
+      ...existing,
+      accountId: updates.accountId,
+      categoryId: updates.categoryId,
+      type: updates.type,
+      amount: updates.amount,
+      date: updates.date,
+      description: updates.description.trim(),
+      paymentMethod: updates.paymentMethod.trim(),
+      source: updates.source.trim(),
+    };
+
+    const nextData: LedgerData = {
+      ...data,
+      transactions: data.transactions.map((t) => (t.id === txId ? updated : t)),
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Transaction', txId, 'update', existing, updated),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  addTransfer: (input) => {
+    if (input.amount <= 0 || input.fromAccountId === input.toAccountId) return false;
+    const { data, repository } = get();
+
+    const outId = makeId('tx');
+    const inId = makeId('tx');
+    const categoryId = input.categoryId || 'cat-savings';
+
+    const outTx: Transaction = {
+      id: outId,
+      accountId: input.fromAccountId,
+      categoryId,
+      type: 'transferOut',
+      amount: input.amount,
+      date: input.date,
+      description: input.description.trim(),
+      paymentMethod: input.paymentMethod.trim(),
+      source: '',
+      linkedTransferId: inId,
+    };
+
+    const inTx: Transaction = {
+      id: inId,
+      accountId: input.toAccountId,
+      categoryId,
+      type: 'transferIn',
+      amount: input.amount,
+      date: input.date,
+      description: input.description.trim(),
+      paymentMethod: input.paymentMethod.trim(),
+      source: '',
+      linkedTransferId: outId,
+    };
+
+    const nextData: LedgerData = {
+      ...data,
+      transactions: [...data.transactions, outTx, inTx],
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Transfer', outId, 'create', null, { outTx, inTx }),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  updateTransfer: (txId, input) => {
+    if (input.amount <= 0 || input.fromAccountId === input.toAccountId) return false;
+    const { data, repository } = get();
+    const existing = data.transactions.find((t) => t.id === txId);
+    if (!existing || !existing.linkedTransferId) return false;
+
+    const partner = data.transactions.find((t) => t.id === existing.linkedTransferId);
+    if (!partner) return false;
+
+    const outTx = existing.type === 'transferOut' ? existing : partner;
+    const inTx = existing.type === 'transferIn' ? existing : partner;
+    const categoryId = input.categoryId || outTx.categoryId || 'cat-savings';
+
+    const nextOut: Transaction = {
+      ...outTx,
+      accountId: input.fromAccountId,
+      categoryId,
+      amount: input.amount,
+      date: input.date,
+      description: input.description.trim(),
+      paymentMethod: input.paymentMethod.trim(),
+    };
+
+    const nextIn: Transaction = {
+      ...inTx,
+      accountId: input.toAccountId,
+      categoryId,
+      amount: input.amount,
+      date: input.date,
+      description: input.description.trim(),
+      paymentMethod: input.paymentMethod.trim(),
+    };
+
+    const nextData: LedgerData = {
+      ...data,
+      transactions: data.transactions.map((t) => {
+        if (t.id === nextOut.id) return nextOut;
+        if (t.id === nextIn.id) return nextIn;
+        return t;
+      }),
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('Transfer', outTx.id, 'update', { outTx, inTx }, { outTx: nextOut, inTx: nextIn }),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  deleteTransaction: (txId) => {
+    const { data, repository } = get();
+    const existing = data.transactions.find((t) => t.id === txId);
+    if (!existing) return false;
+
+    const idsToDelete = new Set<string>([txId]);
+    let deletedPayload: unknown = existing;
+
+    if (existing.linkedTransferId) {
+      idsToDelete.add(existing.linkedTransferId);
+      const partner = data.transactions.find((t) => t.id === existing.linkedTransferId);
+      deletedPayload = { primary: existing, partner: partner ?? null };
+    }
+
+    const nextData: LedgerData = {
+      ...data,
+      transactions: data.transactions.filter((t) => !idsToDelete.has(t.id)),
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog(
+          existing.linkedTransferId ? 'Transfer' : 'Transaction',
+          txId,
+          'delete',
+          deletedPayload,
+          null
+        ),
       ],
     };
 

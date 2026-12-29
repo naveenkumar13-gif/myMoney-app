@@ -47,4 +47,22 @@ describe('backup export, import, and validation', () => {
       expect(result.errors.some((e) => e.includes('openingBalance'))).toBe(true);
     }
   });
+
+  it('migrates v1 data safely to v2 with trackingStartDate', () => {
+    const v2 = createInitialLedgerData();
+    const { trackingStartDate: _omit, ...v1Settings } = v2.settings;
+    void _omit;
+    const v1Payload = {
+      ...v2,
+      schemaVersion: 1,
+      settings: v1Settings,
+    };
+
+    const result = validateLedgerData(v1Payload);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.schemaVersion).toBe(2);
+      expect(result.data.settings.trackingStartDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
 });

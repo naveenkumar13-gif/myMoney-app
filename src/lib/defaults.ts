@@ -114,9 +114,18 @@ export const DEFAULT_TEMPLATE: TemplateItem[] = [
   },
 ];
 
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   salaryAmount: rupeesToPaise(20000),
   salaryDay: 1,
+  trackingStartDate: getTodayIsoDate(),
   currency: 'INR',
   defaultTemplate: DEFAULT_TEMPLATE.map((item) => ({ ...item })),
 };
@@ -126,6 +135,7 @@ export function createInitialLedgerData(): LedgerData {
     schemaVersion: SCHEMA_VERSION,
     settings: {
       ...DEFAULT_SETTINGS,
+      trackingStartDate: getTodayIsoDate(),
       defaultTemplate: DEFAULT_SETTINGS.defaultTemplate.map((item) => ({ ...item })),
     },
     accounts: DEFAULT_ACCOUNTS.map((acc) => ({ ...acc })),

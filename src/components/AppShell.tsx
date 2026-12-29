@@ -17,7 +17,7 @@ import { useLedgerStore } from '@/store/ledgerStore';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, ready: true },
-  { href: '/transactions', label: 'Transactions', icon: ArrowLeftRight, ready: false },
+  { href: '/transactions', label: 'Transactions', icon: ArrowLeftRight, ready: true },
   { href: '/budget', label: 'Budget', icon: PieChart, ready: false },
   { href: '/adjustments', label: 'Adjustments', icon: SlidersHorizontal, ready: false },
   { href: '/months', label: 'Months', icon: CalendarRange, ready: false },
