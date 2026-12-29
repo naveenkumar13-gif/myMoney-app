@@ -3,41 +3,79 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import dayjs from 'dayjs';
 import {
-  AlertTriangle,
-  ArrowLeftRight,
-  CalendarRange,
-  Download,
-  FileText,
-  LayoutDashboard,
-  PieChart,
-  Settings,
-  SlidersHorizontal,
-  Wallet,
-} from 'lucide-react';
+  Alert,
+  App as AntdApp,
+  Button,
+  DatePicker,
+  Drawer,
+  Form,
+  Input,
+  Layout,
+  Menu,
+  Select,
+  Spin,
+  Typography,
+} from 'antd';
+import {
+  CalendarOutlined,
+  DashboardOutlined,
+  EllipsisOutlined,
+  FilePdfOutlined,
+  PieChartOutlined,
+  PlusOutlined,
+  SettingOutlined,
+  SlidersOutlined,
+  SwapOutlined,
+  WalletOutlined,
+} from '@ant-design/icons';
+import { isBeforeTrackingStartDate } from '@/lib/engine/ledger';
 import { isBackupReminderDue } from '@/lib/engine/dashboard';
+import { parseRupeesInput } from '@/lib/money';
 import { useLedgerStore } from '@/store/ledgerStore';
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard, ready: true },
-  { href: '/transactions', label: 'Transactions', icon: ArrowLeftRight, ready: true },
-  { href: '/budget', label: 'Budget', icon: PieChart, ready: true },
-  { href: '/adjustments', label: 'Adjustments', icon: SlidersHorizontal, ready: true },
-  { href: '/months', label: 'Months', icon: CalendarRange, ready: true },
-  { href: '/pdf', label: 'PDF Analyzer', icon: FileText, ready: true },
-  { href: '/settings', label: 'Settings & Backup', icon: Settings, ready: true },
-] as const;
+const { Sider, Content, Header } = Layout;
+
+const DESKTOP_NAV_ITEMS = [
+  { key: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
+  { key: '/transactions', label: 'Transactions', icon: <SwapOutlined /> },
+  { key: '/budget', label: 'Budget', icon: <PieChartOutlined /> },
+  { key: '/adjustments', label: 'Adjustments', icon: <SlidersOutlined /> },
+  { key: '/months', label: 'Months', icon: <CalendarOutlined /> },
+  { key: '/pdf', label: 'PDF Analyzer', icon: <FilePdfOutlined /> },
+  { key: '/settings', label: 'Settings & Backup', icon: <SettingOutlined /> },
+];
+
+const MORE_NAV_ITEMS = [
+  { key: '/adjustments', label: 'Adjustments', icon: <SlidersOutlined /> },
+  { key: '/months', label: 'Months', icon: <CalendarOutlined /> },
+  { key: '/pdf', label: 'PDF Analyzer', icon: <FilePdfOutlined /> },
+  { key: '/settings', label: 'Settings & Backup', icon: <SettingOutlined /> },
+];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { message } = AntdApp.useApp();
   const hydrate = useLedgerStore((s) => s.hydrate);
   const isHydrated = useLedgerStore((s) => s.isHydrated);
   const storageError = useLedgerStore((s) => s.storageError);
   const clearStorageError = useLedgerStore((s) => s.clearStorageError);
-  const lastBackupExportAt = useLedgerStore((s) => s.data.settings.lastBackupExportAt);
+  const data = useLedgerStore((s) => s.data);
+  const addTransaction = useLedgerStore((s) => s.addTransaction);
+  const lastBackupExportAt = data.settings.lastBackupExportAt;
 
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAmount, setQuickAmount] = useState('');
+  const [quickDate, setQuickDate] = useState('');
+  const [quickAccountId, setQuickAccountId] = useState('');
+  const [quickCategoryId, setQuickCategoryId] = useState('cat-groceries');
+  const [quickDescription, setQuickDescription] = useState('');
+  const [quickMethod, setQuickMethod] = useState('UPI');
+  const [quickError, setQuickError] = useState<string | null>(null);
 
   useEffect(() => {
     hydrate();
@@ -51,109 +89,318 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     nowMs !== null &&
     isBackupReminderDue(lastBackupExportAt, nowMs);
 
+  const effectiveQuickDate = quickDate || data.settings.trackingStartDate;
+  const effectiveQuickAccount =
+    quickAccountId ||
+    data.accounts.find((a) => a.type === 'spending')?.id ||
+    data.accounts[0]?.id ||
+    '';
+
+  const expenseCategories = data.categories.filter(
+    (c) => c.isActive && c.type === 'expense'
+  );
+
+  function handleQuickAddSubmit() {
+    setQuickError(null);
+    const parsed = parseRupeesInput(quickAmount);
+    if (!parsed.ok || parsed.paise <= 0) {
+      setQuickError(parsed.ok ? 'Amount must be greater than zero.' : parsed.error);
+      return;
+    }
+    if (!effectiveQuickAccount || !quickCategoryId) {
+      setQuickError('Select an account and category.');
+      return;
+    }
+    const ok = addTransaction({
+      accountId: effectiveQuickAccount,
+      categoryId: quickCategoryId,
+      type: 'expense',
+      amount: parsed.paise,
+      date: effectiveQuickDate,
+      description: quickDescription,
+      paymentMethod: quickMethod,
+      source: '',
+    });
+    if (ok) {
+      message.success('Expense added.');
+      setQuickAmount('');
+      setQuickDescription('');
+      setQuickAddOpen(false);
+    }
+  }
+
+  const desktopMenuItems = DESKTOP_NAV_ITEMS.map((item) => ({
+    key: item.key,
+    icon: item.icon,
+    label: <Link href={item.key}>{item.label}</Link>,
+  }));
+
+  const isMoreActive = MORE_NAV_ITEMS.some((m) => m.key === pathname);
+
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 text-slate-900">
-      {/* Sidebar (desktop) / Top bar (mobile) */}
-      <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 flex-shrink-0">
+    <Layout className="min-h-screen overflow-x-hidden">
+      {/* Desktop Sidebar */}
+      <Sider
+        width={240}
+        theme="light"
+        className="hidden md:block border-r border-slate-200"
+      >
         <div className="px-4 py-4 border-b border-slate-200 flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
-            <Wallet className="h-5 w-5" />
+          <div className="h-9 w-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-lg">
+            <WalletOutlined />
           </div>
           <div>
-            <h1 className="font-semibold text-base leading-tight">MyMoney</h1>
-            <p className="text-xs text-slate-500">INR (₹) Ledger</p>
+            <Typography.Text strong className="block leading-tight text-base">
+              MyMoney
+            </Typography.Text>
+            <Typography.Text type="secondary" className="text-xs">
+              INR (₹) Ledger
+            </Typography.Text>
           </div>
         </div>
-
-        <nav className="p-2 flex md:flex-col gap-1 overflow-x-auto">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className="h-4 w-4 flex-shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="hidden md:block p-4 mt-auto text-xs text-slate-500 border-t border-slate-100">
-          Data is stored locally in this browser. Export a JSON backup regularly.
+        <Menu
+          mode="inline"
+          selectedKeys={[pathname]}
+          items={desktopMenuItems}
+          className="border-r-0 p-2"
+        />
+        <div className="px-4 py-3 text-xs text-slate-500 border-t border-slate-100 mt-4">
+          Stored locally in this browser. Export a JSON backup regularly.
         </div>
-      </aside>
+      </Sider>
 
-      {/* Main content */}
-      <main className="flex-1 min-w-0 p-4 md:p-8 max-w-5xl w-full mx-auto">
-        {storageError && (
-          <div
-            role="alert"
-            className="mb-4 rounded-lg border border-red-300 bg-red-50 p-4 text-red-900 flex items-start justify-between gap-4"
-          >
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
-              <div>
-                <p className="font-semibold text-sm">Storage Error</p>
-                <p className="text-sm mt-0.5">{storageError}</p>
-              </div>
+      <Layout className="min-w-0">
+        {/* Mobile Header */}
+        <Header className="md:hidden bg-white border-b border-slate-200 px-4 flex items-center justify-between h-14 leading-none">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
+              <WalletOutlined />
             </div>
-            <button
-              type="button"
-              onClick={clearStorageError}
-              className="text-xs font-medium text-red-700 hover:underline"
-            >
-              Dismiss
-            </button>
+            <Typography.Text strong className="text-base">
+              MyMoney
+            </Typography.Text>
           </div>
-        )}
+          <Typography.Text type="secondary" className="text-xs">
+            INR (₹)
+          </Typography.Text>
+        </Header>
 
-        {showBackupReminder && (
-          <div
-            role="status"
-            className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 flex flex-wrap items-center justify-between gap-3 text-xs"
-          >
-            <div className="flex items-center gap-2">
-              <Download className="h-4 w-4 text-amber-700 flex-shrink-0" />
-              <span>
-                {lastBackupExportAt
+        <Content className="p-3 sm:p-4 md:p-8 pb-24 md:pb-8 max-w-5xl w-full mx-auto space-y-4 min-w-0">
+          {storageError && (
+            <Alert
+              type="error"
+              showIcon
+              closable
+              title="Storage Error"
+              description={storageError}
+              onClose={clearStorageError}
+            />
+          )}
+
+          {showBackupReminder && (
+            <Alert
+              type="warning"
+              showIcon
+              closable
+              onClose={() => setReminderDismissed(true)}
+              title={
+                lastBackupExportAt
                   ? 'It has been over 7 days since your last JSON backup.'
-                  : 'You have not exported a JSON backup yet. Browser data can be cleared at any time.'}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <Link
-                href="/settings"
-                className="font-semibold text-amber-900 underline hover:text-amber-950"
-              >
-                Export Backup
-              </Link>
-              <button
-                type="button"
-                onClick={() => setReminderDismissed(true)}
-                className="text-amber-700 hover:underline"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
+                  : 'Export a JSON backup — browser data can be cleared at any time.'
+              }
+              action={
+                <Link href="/settings">
+                  <Button size="small" type="primary">
+                    Backup
+                  </Button>
+                </Link>
+              }
+            />
+          )}
 
-        {!isHydrated ? (
-          <div className="text-sm text-slate-500 py-12 text-center">
-            Loading ledger from local storage...
-          </div>
-        ) : (
-          children
-        )}
-      </main>
-    </div>
+          {!isHydrated ? (
+            <div className="py-16 flex justify-center">
+              <Spin description="Loading ledger from local storage..." />
+            </div>
+          ) : (
+            children
+          )}
+        </Content>
+      </Layout>
+
+      {/* Floating Quick Add Expense Button */}
+      <Button
+        type="primary"
+        shape="circle"
+        size="large"
+        icon={<PlusOutlined />}
+        onClick={() => setQuickAddOpen(true)}
+        aria-label="Quick add expense"
+        className="!fixed right-4 bottom-20 md:bottom-6 z-30 !h-12 !w-12 shadow-lg"
+      />
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200 grid grid-cols-4 h-16"
+      >
+        <Link
+          href="/"
+          className={`flex flex-col items-center justify-center min-h-[44px] text-[11px] gap-0.5 ${
+            pathname === '/' ? 'text-emerald-600 font-semibold' : 'text-slate-600'
+          }`}
+        >
+          <DashboardOutlined className="text-lg" />
+          <span>Dashboard</span>
+        </Link>
+        <Link
+          href="/transactions"
+          className={`flex flex-col items-center justify-center min-h-[44px] text-[11px] gap-0.5 ${
+            pathname === '/transactions' ? 'text-emerald-600 font-semibold' : 'text-slate-600'
+          }`}
+        >
+          <SwapOutlined className="text-lg" />
+          <span>Transactions</span>
+        </Link>
+        <Link
+          href="/budget"
+          className={`flex flex-col items-center justify-center min-h-[44px] text-[11px] gap-0.5 ${
+            pathname === '/budget' ? 'text-emerald-600 font-semibold' : 'text-slate-600'
+          }`}
+        >
+          <PieChartOutlined className="text-lg" />
+          <span>Budget</span>
+        </Link>
+        <Button
+          type="text"
+          onClick={() => setMoreOpen(true)}
+          className={`!h-full !rounded-none flex flex-col items-center justify-center min-h-[44px] text-[11px] gap-0.5 ${
+            isMoreActive ? '!text-emerald-600 font-semibold' : '!text-slate-600'
+          }`}
+        >
+          <EllipsisOutlined className="text-lg" />
+          <span>More</span>
+        </Button>
+      </nav>
+
+      {/* Mobile "More" Bottom Drawer */}
+      <Drawer
+        title="More Screens"
+        placement="bottom"
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        size="default"
+        styles={{ body: { padding: 12 } }}
+      >
+        <div className="grid grid-cols-1 gap-2">
+          {MORE_NAV_ITEMS.map((item) => (
+            <Link key={item.key} href={item.key} onClick={() => setMoreOpen(false)}>
+              <Button
+                block
+                size="large"
+                type={pathname === item.key ? 'primary' : 'default'}
+                icon={item.icon}
+                className="!justify-start !min-h-[44px]"
+              >
+                {item.label}
+              </Button>
+            </Link>
+          ))}
+        </div>
+      </Drawer>
+
+      {/* Quick Add Expense Bottom Drawer */}
+      <Drawer
+        title="Quick Add Expense"
+        placement="bottom"
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        size="large"
+      >
+        <div className="max-w-lg mx-auto space-y-3">
+          {isBeforeTrackingStartDate(effectiveQuickDate, data.settings.trackingStartDate) && (
+            <Alert
+              type="warning"
+              showIcon
+              title={`Date is before tracking start date (${data.settings.trackingStartDate}).`}
+            />
+          )}
+          {quickError && <Alert type="error" showIcon title={quickError} />}
+
+          <Form layout="vertical" onFinish={handleQuickAddSubmit}>
+            <Form.Item label="Amount (₹)" required>
+              <Input
+                size="large"
+                inputMode="decimal"
+                placeholder="e.g. 250"
+                value={quickAmount}
+                onChange={(e) => setQuickAmount(e.target.value)}
+                className="font-mono"
+              />
+            </Form.Item>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Form.Item label="Category" required>
+                <Select
+                  size="large"
+                  value={quickCategoryId}
+                  onChange={setQuickCategoryId}
+                  options={expenseCategories.map((c) => ({
+                    label: c.name,
+                    value: c.id,
+                  }))}
+                />
+              </Form.Item>
+              <Form.Item label="Account" required>
+                <Select
+                  size="large"
+                  value={effectiveQuickAccount}
+                  onChange={setQuickAccountId}
+                  options={data.accounts.map((a) => ({
+                    label: `${a.name} (${a.type})`,
+                    value: a.id,
+                  }))}
+                />
+              </Form.Item>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Form.Item label="Date" required>
+                <DatePicker
+                  size="large"
+                  className="w-full"
+                  allowClear={false}
+                  value={effectiveQuickDate ? dayjs(effectiveQuickDate) : null}
+                  onChange={(d) => setQuickDate(d ? d.format('YYYY-MM-DD') : '')}
+                />
+              </Form.Item>
+              <Form.Item label="Payment Method">
+                <Input
+                  size="large"
+                  value={quickMethod}
+                  onChange={(e) => setQuickMethod(e.target.value)}
+                  placeholder="UPI, Cash, Card"
+                />
+              </Form.Item>
+            </div>
+            <Form.Item label="Description">
+              <Input
+                size="large"
+                value={quickDescription}
+                onChange={(e) => setQuickDescription(e.target.value)}
+                placeholder="e.g. Vegetables"
+              />
+            </Form.Item>
+            <Button
+              type="primary"
+              htmlType="submit"
+              size="large"
+              block
+              className="!min-h-[44px]"
+            >
+              Save Expense
+            </Button>
+          </Form>
+        </div>
+      </Drawer>
+    </Layout>
   );
 }

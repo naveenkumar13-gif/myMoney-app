@@ -1,16 +1,34 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import dayjs from 'dayjs';
 import {
-  AlertTriangle,
-  ArrowLeftRight,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-} from 'lucide-react';
+  Alert,
+  App as AntdApp,
+  Button,
+  Card,
+  DatePicker,
+  Drawer,
+  Empty,
+  Form,
+  Input,
+  Popconfirm,
+  Radio,
+  Select,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  SearchOutlined,
+  SwapOutlined,
+} from '@ant-design/icons';
 import { AppShell } from '@/components/AppShell';
-import { getTodayIsoDate } from '@/lib/defaults';
 import {
   calculateBalances,
   calculatePeriodTotals,
@@ -24,6 +42,7 @@ import type { Transaction } from '@/types/models';
 type FormMode = 'expense' | 'income' | 'transfer';
 
 export default function TransactionsPage() {
+  const { message } = AntdApp.useApp();
   const data = useLedgerStore((s) => s.data);
   const addTransaction = useLedgerStore((s) => s.addTransaction);
   const updateTransaction = useLedgerStore((s) => s.updateTransaction);
@@ -46,7 +65,8 @@ export default function TransactionsPage() {
   const defaultSavingsAccountId =
     data.accounts.find((a) => a.type === 'savings')?.id ?? data.accounts[1]?.id ?? '';
 
-  // Form state
+  // Drawer & Form state
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
   const [mode, setMode] = useState<FormMode>('expense');
   const [amountInput, setAmountInput] = useState('');
@@ -65,7 +85,6 @@ export default function TransactionsPage() {
   const [filterEnd, setFilterEnd] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense' | 'transfer'>('all');
   const [filterCategory, setFilterCategory] = useState('');
-  const [filterAccount, setFilterAccount] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const activeCategories = useMemo(
@@ -86,10 +105,9 @@ export default function TransactionsPage() {
         endDate: filterEnd || undefined,
         type: filterType,
         categoryId: filterCategory || undefined,
-        accountId: filterAccount || undefined,
         search: searchQuery || undefined,
       }),
-    [data.transactions, filterStart, filterEnd, filterType, filterCategory, filterAccount, searchQuery]
+    [data.transactions, filterStart, filterEnd, filterType, filterCategory, searchQuery]
   );
 
   const filteredTotals = useMemo(
@@ -138,10 +156,18 @@ export default function TransactionsPage() {
   function resetForm() {
     setEditingTxId(null);
     setAmountInput('');
-    setDate(getTodayIsoDate());
+    setDate('');
     setDescription('');
     setSource('');
     setFormError(null);
+  }
+
+  function openNewDrawer() {
+    resetForm();
+    switchMode('expense');
+    setAccountId(defaultMainAccountId);
+    setToAccountId(defaultSavingsAccountId);
+    setDrawerOpen(true);
   }
 
   function startEdit(tx: Transaction) {
@@ -169,12 +195,11 @@ export default function TransactionsPage() {
       setAccountId(tx.accountId);
       setCategoryId(tx.categoryId);
     }
+    setDrawerOpen(true);
   }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function handleSubmit() {
     setFormError(null);
-
     const parsed = parseRupeesInput(amountInput);
     if (!parsed.ok || parsed.paise <= 0) {
       setFormError(parsed.ok ? 'Amount must be greater than zero.' : parsed.error);
@@ -213,7 +238,11 @@ export default function TransactionsPage() {
             paymentMethod,
             categoryId,
           });
-      if (ok) resetForm();
+      if (ok) {
+        message.success(editingTxId ? 'Transfer updated.' : 'Transfer recorded.');
+        resetForm();
+        setDrawerOpen(false);
+      }
       return;
     }
 
@@ -236,298 +265,237 @@ export default function TransactionsPage() {
     const ok = editingTxId
       ? updateTransaction(editingTxId, payload)
       : addTransaction(payload);
-    if (ok) resetForm();
+    if (ok) {
+      message.success(editingTxId ? 'Transaction updated.' : 'Transaction added.');
+      resetForm();
+      setDrawerOpen(false);
+    }
   }
+
+  function handleDelete(tx: Transaction) {
+    if (deleteTransaction(tx.id)) {
+      message.success(
+        tx.linkedTransferId ? 'Both linked transfer records deleted.' : 'Transaction deleted.'
+      );
+    }
+  }
+
+  const columns: ColumnsType<Transaction> = [
+    {
+      title: 'Date',
+      dataIndex: 'date',
+      key: 'date',
+      width: 115,
+      render: (val: string) => <span className="font-mono text-xs">{val}</span>,
+    },
+    {
+      title: 'Type',
+      dataIndex: 'type',
+      key: 'type',
+      width: 115,
+      render: (type: Transaction['type']) => (
+        <Tag
+          color={
+            type === 'income' ? 'green' : type === 'expense' ? 'red' : 'blue'
+          }
+          icon={type === 'transferIn' || type === 'transferOut' ? <SwapOutlined /> : undefined}
+        >
+          {type}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Details',
+      key: 'details',
+      render: (_, tx) => {
+        const acc = accountById.get(tx.accountId);
+        const cat = categoryById.get(tx.categoryId);
+        const beforeStart = isBeforeTrackingStartDate(
+          tx.date,
+          data.settings.trackingStartDate
+        );
+        return (
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium">{tx.description || cat?.name || tx.type}</span>
+              {beforeStart && <Tag color="orange">Pre-start</Tag>}
+            </div>
+            <Typography.Text type="secondary" className="text-xs">
+              {cat?.name ?? 'Uncategorized'} · {acc?.name ?? 'Unknown'}
+              {tx.paymentMethod ? ` · ${tx.paymentMethod}` : ''}
+              {tx.source ? ` · ${tx.source}` : ''}
+            </Typography.Text>
+          </div>
+        );
+      },
+    },
+    {
+      title: 'Amount',
+      key: 'amount',
+      align: 'right',
+      render: (_, tx) => {
+        const sign = tx.type === 'income' || tx.type === 'transferIn' ? '+' : '-';
+        const color =
+          tx.type === 'income'
+            ? 'text-emerald-700'
+            : tx.type === 'expense'
+              ? 'text-rose-700'
+              : 'text-blue-700';
+        return (
+          <span className={`font-mono font-semibold ${color}`}>
+            {sign}
+            {formatINR(tx.amount)}
+          </span>
+        );
+      },
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      width: 110,
+      render: (_, tx) => (
+        <div className="flex items-center gap-1">
+          <Button
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => startEdit(tx)}
+            aria-label="Edit transaction"
+          />
+          <Popconfirm
+            title={
+              tx.linkedTransferId
+                ? 'Delete both linked transfer records?'
+                : 'Delete this transaction?'
+            }
+            onConfirm={() => handleDelete(tx)}
+            okText="Delete"
+            okButtonProps={{ danger: true }}
+          >
+            <Button
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              aria-label="Delete transaction"
+            />
+          </Popconfirm>
+        </div>
+      ),
+    },
+  ];
+
+  const hasActiveFilters = Boolean(
+    filterStart || filterEnd || filterType !== 'all' || filterCategory || searchQuery
+  );
 
   return (
     <AppShell>
       <div className="space-y-6">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">Transactions</h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Record income, expenses, and transfers. Balances update directly from your ledger.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <Typography.Title level={3} className="!mb-0">
+              Transactions
+            </Typography.Title>
+            <Typography.Text type="secondary" className="text-sm">
+              Record income, expenses, and transfers. Balances update from your ledger.
+            </Typography.Text>
+          </div>
+          <Button
+            type="primary"
+            size="large"
+            icon={<PlusOutlined />}
+            onClick={openNewDrawer}
+            className="!min-h-[44px]"
+          >
+            Add Entry
+          </Button>
         </div>
 
         {/* Live Balances */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Total Balance</p>
-            <p
-              className={`text-xl font-bold mt-1 ${
-                balances.totalBalance < 0 ? 'text-red-600' : 'text-slate-900'
-              }`}
-            >
-              {formatINR(balances.totalBalance)}
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Spendable Balance</p>
-            <p
-              className={`text-xl font-bold mt-1 ${
-                balances.spendableBalance < 0 ? 'text-red-600' : 'text-emerald-700'
-              }`}
-            >
-              {formatINR(balances.spendableBalance)}
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Savings Balance</p>
-            <p
-              className={`text-xl font-bold mt-1 ${
-                balances.savingsBalance < 0 ? 'text-red-600' : 'text-blue-700'
-              }`}
-            >
-              {formatINR(balances.savingsBalance)}
-            </p>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          <Card size="small">
+            <Statistic
+              title="Total Balance"
+              value={formatINR(balances.totalBalance)}
+              styles={{
+                content: {
+                  color: balances.totalBalance < 0 ? '#dc2626' : '#0f172a',
+                  fontWeight: 700,
+                },
+              }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Spendable Balance"
+              value={formatINR(balances.spendableBalance)}
+              styles={{
+                content: {
+                  color: balances.spendableBalance < 0 ? '#dc2626' : '#059669',
+                  fontWeight: 700,
+                },
+              }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Savings Balance"
+              value={formatINR(balances.savingsBalance)}
+              styles={{ content: { color: '#1d4ed8', fontWeight: 700 } }}
+            />
+          </Card>
         </div>
 
-        {/* Add / Edit Transaction Form */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-slate-900">
-              {editingTxId ? 'Edit Entry' : 'Add Entry'}
-            </h3>
-            {!editingTxId && (
-              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
-                {(['expense', 'income', 'transfer'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => switchMode(m)}
-                    className={`px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors ${
-                      mode === m
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {showStartDateWarning && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0" />
-              <span>
-                This date ({effectiveDate}) is before your tracking start date (
-                <span className="font-mono font-medium">{data.settings.trackingStartDate}</span>).
-                Make sure it is not already included in your opening balance.
-              </span>
-            </div>
-          )}
-
-          {formError && (
-            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {formError}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Amount (₹)</label>
-              <input
-                type="text"
-                placeholder="e.g. 500"
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Date</label>
-              <input
-                type="date"
-                value={effectiveDate}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-
-            {mode === 'transfer' ? (
-              <>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">From Account</label>
-                  <select
-                    value={accountId}
-                    onChange={(e) => setAccountId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-                  >
-                    {data.accounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name} ({acc.type})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">To Account</label>
-                  <select
-                    value={toAccountId}
-                    onChange={(e) => setToAccountId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-                  >
-                    {data.accounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name} ({acc.type})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Account</label>
-                  <select
-                    value={accountId}
-                    onChange={(e) => setAccountId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-                  >
-                    {data.accounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name} ({acc.type})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Category</label>
-                  <select
-                    value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-                  >
-                    {modeCategories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            )}
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs text-slate-500 mb-1">Description</label>
-              <input
-                type="text"
-                placeholder={mode === 'transfer' ? 'e.g. Monthly savings transfer' : 'e.g. Grocery run'}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Payment Method</label>
-              <input
-                type="text"
-                placeholder="UPI, Cash, Bank"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-
-            {mode === 'income' ? (
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Income Source</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Employer, Freelance"
-                  value={source}
-                  onChange={(e) => setSource(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-            ) : (
-              <div className="hidden lg:block" />
-            )}
-
-            <div className="sm:col-span-2 lg:col-span-4 flex gap-2 pt-1">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
-              >
-                <Plus className="h-4 w-4" />
-                {editingTxId ? 'Save Changes' : `Add ${mode}`}
-              </button>
-              {editingTxId && (
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        </section>
-
-        {/* Filters & Totals */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
-            <div className="lg:col-span-2 relative">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search description, source, method..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-1.5 text-sm"
-              />
-            </div>
-            <select
+        {/* Filters */}
+        <Card size="small" title="Filter & Search">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <Input
+              size="large"
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Search description, source..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <Select
+              size="large"
               value={filterType}
-              onChange={(e) =>
-                setFilterType(e.target.value as 'all' | 'income' | 'expense' | 'transfer')
-              }
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-            >
-              <option value="all">All types</option>
-              <option value="income">Income</option>
-              <option value="expense">Expense</option>
-              <option value="transfer">Transfers</option>
-            </select>
-            <select
-              value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-            >
-              <option value="">All categories</option>
-              {data.categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="date"
-              aria-label="Filter start date"
-              value={filterStart}
-              onChange={(e) => setFilterStart(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              onChange={(val) => setFilterType(val)}
+              options={[
+                { label: 'All types', value: 'all' },
+                { label: 'Income', value: 'income' },
+                { label: 'Expense', value: 'expense' },
+                { label: 'Transfers', value: 'transfer' },
+              ]}
             />
-            <input
-              type="date"
-              aria-label="Filter end date"
-              value={filterEnd}
-              onChange={(e) => setFilterEnd(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            <Select
+              size="large"
+              value={filterCategory}
+              onChange={(val) => setFilterCategory(val)}
+              options={[
+                { label: 'All categories', value: '' },
+                ...data.categories.map((c) => ({ label: c.name, value: c.id })),
+              ]}
+            />
+            <DatePicker
+              size="large"
+              className="w-full"
+              placeholder="From date"
+              value={filterStart ? dayjs(filterStart) : null}
+              onChange={(d) => setFilterStart(d ? d.format('YYYY-MM-DD') : '')}
+            />
+            <DatePicker
+              size="large"
+              className="w-full"
+              placeholder="To date"
+              value={filterEnd ? dayjs(filterEnd) : null}
+              onChange={(d) => setFilterEnd(d ? d.format('YYYY-MM-DD') : '')}
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs bg-slate-50 rounded-lg px-3 py-2 border border-slate-200">
-            <div className="flex flex-wrap gap-4">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 rounded-lg p-3 border border-slate-200">
+            <div className="flex flex-wrap gap-3">
               <span>
-                Showing <strong className="text-slate-900">{filteredTransactions.length}</strong>{' '}
-                entries
+                Entries: <strong>{filteredTransactions.length}</strong>
               </span>
               <span>
                 Income:{' '}
@@ -558,115 +526,290 @@ export default function TransactionsPage() {
                 </strong>
               </span>
             </div>
-            {(filterStart || filterEnd || filterType !== 'all' || filterCategory || filterAccount || searchQuery) && (
-              <button
-                type="button"
+            {hasActiveFilters && (
+              <Button
+                size="small"
+                type="link"
                 onClick={() => {
                   setFilterStart('');
                   setFilterEnd('');
                   setFilterType('all');
                   setFilterCategory('');
-                  setFilterAccount('');
                   setSearchQuery('');
                 }}
-                className="text-emerald-700 font-medium hover:underline"
               >
                 Clear filters
-              </button>
+              </Button>
             )}
           </div>
+        </Card>
 
-          {/* Transaction List */}
+        {/* Mobile List of Cards (< 768px) */}
+        <div className="md:hidden space-y-3">
           {filteredTransactions.length === 0 ? (
-            <p className="text-sm text-slate-500 py-8 text-center">
-              No transactions match your current filters.
-            </p>
+            <Card size="small">
+              <Empty description="No transactions match your filters." />
+            </Card>
           ) : (
-            <div className="divide-y divide-slate-100">
-              {filteredTransactions.map((tx) => {
-                const acc = accountById.get(tx.accountId);
-                const cat = categoryById.get(tx.categoryId);
-                const isTransfer = tx.type === 'transferIn' || tx.type === 'transferOut';
-                const beforeStart = isBeforeTrackingStartDate(
-                  tx.date,
-                  data.settings.trackingStartDate
-                );
+            filteredTransactions.map((tx) => {
+              const acc = accountById.get(tx.accountId);
+              const cat = categoryById.get(tx.categoryId);
+              const beforeStart = isBeforeTrackingStartDate(
+                tx.date,
+                data.settings.trackingStartDate
+              );
+              const sign = tx.type === 'income' || tx.type === 'transferIn' ? '+' : '-';
+              const amountColor =
+                tx.type === 'income'
+                  ? 'text-emerald-700'
+                  : tx.type === 'expense'
+                    ? 'text-rose-700'
+                    : 'text-blue-700';
 
-                return (
-                  <div
-                    key={tx.id}
-                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                  >
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs text-slate-500">{tx.date}</span>
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+              return (
+                <Card key={tx.id} size="small">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Tag
+                          color={
                             tx.type === 'income'
-                              ? 'bg-emerald-50 text-emerald-700'
+                              ? 'green'
                               : tx.type === 'expense'
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-blue-50 text-blue-700'
-                          }`}
+                                ? 'red'
+                                : 'blue'
+                          }
                         >
-                          {isTransfer && <ArrowLeftRight className="inline h-3 w-3 mr-1" />}
                           {tx.type}
-                        </span>
-                        <span className="text-sm font-medium text-slate-900">
-                          {tx.description || cat?.name || tx.type}
-                        </span>
-                        {beforeStart && (
-                          <span
-                            title={`Before tracking start date (${data.settings.trackingStartDate})`}
-                            className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800"
-                          >
-                            Pre-start date
-                          </span>
-                        )}
+                        </Tag>
+                        <span className="font-mono text-xs text-slate-500">{tx.date}</span>
+                        {beforeStart && <Tag color="orange">Pre-start</Tag>}
                       </div>
-                      <p className="text-xs text-slate-500">
-                        {cat?.name ?? 'Uncategorized'} · {acc?.name ?? 'Unknown account'}
+                      <Typography.Text strong className="block break-words">
+                        {tx.description || cat?.name || tx.type}
+                      </Typography.Text>
+                      <Typography.Text type="secondary" className="text-xs block">
+                        {cat?.name ?? 'Uncategorized'} · {acc?.name ?? 'Unknown'}
                         {tx.paymentMethod ? ` · ${tx.paymentMethod}` : ''}
-                        {tx.source ? ` · Source: ${tx.source}` : ''}
-                      </p>
+                        {tx.source ? ` · ${tx.source}` : ''}
+                      </Typography.Text>
                     </div>
-
-                    <div className="flex items-center gap-3 self-end sm:self-center">
-                      <span
-                        className={`font-mono text-sm font-semibold ${
-                          tx.type === 'income'
-                            ? 'text-emerald-700'
-                            : tx.type === 'expense'
-                              ? 'text-rose-700'
-                              : 'text-blue-700'
-                        }`}
-                      >
-                        {tx.type === 'income' || tx.type === 'transferIn' ? '+' : '-'}
-                        {formatINR(tx.amount)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(tx)}
-                        className="p-1.5 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                        title="Edit"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteTransaction(tx.id)}
-                        className="p-1.5 rounded text-slate-500 hover:text-red-600 hover:bg-red-50"
-                        title={isTransfer ? 'Delete both linked transfer records' : 'Delete'}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <span className={`font-mono font-bold text-base flex-shrink-0 ${amountColor}`}>
+                      {sign}
+                      {formatINR(tx.amount)}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
+
+                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-end gap-2">
+                    <Button
+                      size="middle"
+                      icon={<EditOutlined />}
+                      onClick={() => startEdit(tx)}
+                      className="!min-h-[44px]"
+                    >
+                      Edit
+                    </Button>
+                    <Popconfirm
+                      title={
+                        tx.linkedTransferId
+                          ? 'Delete both linked transfer records?'
+                          : 'Delete this transaction?'
+                      }
+                      onConfirm={() => handleDelete(tx)}
+                      okText="Delete"
+                      okButtonProps={{ danger: true }}
+                    >
+                      <Button
+                        size="middle"
+                        danger
+                        icon={<DeleteOutlined />}
+                        className="!min-h-[44px]"
+                      >
+                        Delete
+                      </Button>
+                    </Popconfirm>
+                  </div>
+                </Card>
+              );
+            })
           )}
-        </section>
+        </div>
+
+        {/* Tablet & Desktop Table (>= 768px) */}
+        <Card size="small" className="hidden md:block">
+          <Table
+            rowKey="id"
+            columns={columns}
+            dataSource={filteredTransactions}
+            size="small"
+            pagination={{ pageSize: 20, hideOnSinglePage: true }}
+            locale={{ emptyText: 'No transactions match your filters.' }}
+          />
+        </Card>
+
+        {/* Bottom Drawer for Add / Edit Transaction */}
+        <Drawer
+          title={editingTxId ? 'Edit Entry' : 'Add Entry'}
+          placement="bottom"
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          size="large"
+        >
+          <div className="max-w-xl mx-auto space-y-4">
+            {!editingTxId && (
+              <Radio.Group
+                block
+                value={mode}
+                onChange={(e) => switchMode(e.target.value as FormMode)}
+                optionType="button"
+                buttonStyle="solid"
+                size="large"
+                options={[
+                  { label: 'Expense', value: 'expense' },
+                  { label: 'Income', value: 'income' },
+                  { label: 'Transfer', value: 'transfer' },
+                ]}
+              />
+            )}
+
+            {showStartDateWarning && (
+              <Alert
+                type="warning"
+                showIcon
+                title={`Date (${effectiveDate}) is before tracking start date (${data.settings.trackingStartDate}).`}
+              />
+            )}
+
+            {formError && <Alert type="error" showIcon title={formError} />}
+
+            <Form layout="vertical" onFinish={handleSubmit}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Form.Item label="Amount (₹)" required>
+                  <Input
+                    size="large"
+                    inputMode="decimal"
+                    placeholder="e.g. 500"
+                    value={amountInput}
+                    onChange={(e) => setAmountInput(e.target.value)}
+                    className="font-mono"
+                  />
+                </Form.Item>
+                <Form.Item label="Date" required>
+                  <DatePicker
+                    size="large"
+                    className="w-full"
+                    allowClear={false}
+                    value={effectiveDate ? dayjs(effectiveDate) : null}
+                    onChange={(d) => setDate(d ? d.format('YYYY-MM-DD') : '')}
+                  />
+                </Form.Item>
+              </div>
+
+              {mode === 'transfer' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Form.Item label="From Account" required>
+                    <Select
+                      size="large"
+                      value={accountId}
+                      onChange={setAccountId}
+                      options={data.accounts.map((a) => ({
+                        label: `${a.name} (${a.type})`,
+                        value: a.id,
+                      }))}
+                    />
+                  </Form.Item>
+                  <Form.Item label="To Account" required>
+                    <Select
+                      size="large"
+                      value={toAccountId}
+                      onChange={setToAccountId}
+                      options={data.accounts.map((a) => ({
+                        label: `${a.name} (${a.type})`,
+                        value: a.id,
+                      }))}
+                    />
+                  </Form.Item>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Form.Item label="Account" required>
+                    <Select
+                      size="large"
+                      value={accountId}
+                      onChange={setAccountId}
+                      options={data.accounts.map((a) => ({
+                        label: `${a.name} (${a.type})`,
+                        value: a.id,
+                      }))}
+                    />
+                  </Form.Item>
+                  <Form.Item label="Category" required>
+                    <Select
+                      size="large"
+                      value={categoryId}
+                      onChange={setCategoryId}
+                      options={modeCategories.map((c) => ({
+                        label: c.name,
+                        value: c.id,
+                      }))}
+                    />
+                  </Form.Item>
+                </div>
+              )}
+
+              <Form.Item label="Description">
+                <Input
+                  size="large"
+                  placeholder={
+                    mode === 'transfer' ? 'e.g. Monthly savings transfer' : 'e.g. Grocery run'
+                  }
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </Form.Item>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Form.Item label="Payment Method">
+                  <Input
+                    size="large"
+                    placeholder="UPI, Cash, Bank"
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                  />
+                </Form.Item>
+                {mode === 'income' && (
+                  <Form.Item label="Income Source">
+                    <Input
+                      size="large"
+                      placeholder="e.g. Employer, Freelance"
+                      value={source}
+                      onChange={(e) => setSource(e.target.value)}
+                    />
+                  </Form.Item>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  size="large"
+                  block
+                  className="!min-h-[44px]"
+                >
+                  {editingTxId ? 'Save Changes' : `Save ${mode}`}
+                </Button>
+                <Button
+                  size="large"
+                  onClick={() => setDrawerOpen(false)}
+                  className="!min-h-[44px]"
+                >
+                  Cancel
+                </Button>
+              </div>
+            </Form>
+          </div>
+        </Drawer>
       </div>
     </AppShell>
   );

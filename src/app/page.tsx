@@ -3,12 +3,18 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle,
-  ArrowRight,
-  CalendarRange,
-  Info,
-  SlidersHorizontal,
-} from 'lucide-react';
+  Alert,
+  Button,
+  Card,
+  Statistic,
+  Typography,
+} from 'antd';
+import {
+  ArrowRightOutlined,
+  CalendarOutlined,
+  PlusOutlined,
+  SlidersOutlined,
+} from '@ant-design/icons';
 import {
   Bar,
   BarChart,
@@ -20,6 +26,7 @@ import {
   YAxis,
 } from 'recharts';
 import { AppShell } from '@/components/AppShell';
+import { WeeklyLimitsSection } from '@/components/WeeklyLimitsSection';
 import { getBudgetPeriodForDate } from '@/lib/engine/budget';
 import {
   buildBudgetUseSeries,
@@ -198,164 +205,130 @@ export default function DashboardPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-bold text-slate-900">Dashboard</h2>
-            <p className="text-sm text-slate-600 mt-1">
+            <Typography.Title level={3} className="!mb-0">
+              Dashboard
+            </Typography.Title>
+            <Typography.Text type="secondary" className="text-sm">
               Period:{' '}
               <span className="font-mono font-medium">
                 {period.periodStart} → {period.periodEnd}
               </span>
-            </p>
+            </Typography.Text>
           </div>
-          <Link
-            href="/transactions"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
-          >
-            Add Transaction
-            <ArrowRight className="h-4 w-4" />
+          <Link href="/transactions">
+            <Button type="primary" size="large" icon={<PlusOutlined />} className="!min-h-[44px]">
+              Add Transaction
+            </Button>
           </Link>
         </div>
 
-        {/* 6 Core Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Total Balance</p>
-            <p
-              className={`text-xl sm:text-2xl font-bold mt-1 ${
-                balances.totalBalance < 0 ? 'text-red-600' : 'text-slate-900'
-              }`}
-            >
-              {formatINR(balances.totalBalance)}
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Spendable Balance</p>
-            <p
-              className={`text-xl sm:text-2xl font-bold mt-1 ${
-                balances.spendableBalance < 0 ? 'text-red-600' : 'text-emerald-700'
-              }`}
-            >
-              {formatINR(balances.spendableBalance)}
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Savings</p>
-            <p className="text-xl sm:text-2xl font-bold mt-1 text-blue-700">
-              {formatINR(balances.savingsBalance)}
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Total Income</p>
-            <p className="text-xl sm:text-2xl font-bold mt-1 text-emerald-700">
-              {formatINR(balances.totalIncome)}
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Total Expenses</p>
-            <p className="text-xl sm:text-2xl font-bold mt-1 text-rose-700">
-              {formatINR(balances.totalExpenses)}
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium text-slate-500 uppercase">Allocated Budget</p>
-            <p className="text-xl sm:text-2xl font-bold mt-1 text-slate-900">
-              {formatINR(allocatedTotal)}
-            </p>
-          </div>
+        {/* 6 Core Metric Cards using Ant Design Card + Statistic */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <Card size="small">
+            <Statistic
+              title="Total Balance"
+              value={formatINR(balances.totalBalance)}
+              styles={{
+                content: {
+                  color: balances.totalBalance < 0 ? '#dc2626' : '#0f172a',
+                  fontWeight: 700,
+                },
+              }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Spendable Balance"
+              value={formatINR(balances.spendableBalance)}
+              styles={{
+                content: {
+                  color: balances.spendableBalance < 0 ? '#dc2626' : '#059669',
+                  fontWeight: 700,
+                },
+              }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Savings"
+              value={formatINR(balances.savingsBalance)}
+              styles={{ content: { color: '#1d4ed8', fontWeight: 700 } }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Total Income"
+              value={formatINR(balances.totalIncome)}
+              styles={{ content: { color: '#059669', fontWeight: 700 } }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Total Expenses"
+              value={formatINR(balances.totalExpenses)}
+              styles={{ content: { color: '#be123c', fontWeight: 700 } }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Allocated Budget"
+              value={formatINR(allocatedTotal)}
+              styles={{ content: { color: '#0f172a', fontWeight: 700 } }}
+            />
+          </Card>
         </div>
 
         {/* Alerts */}
         {alerts.length > 0 && (
-          <section className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-            <h3 className="text-sm font-semibold text-slate-900">Alerts</h3>
+          <Card title="Alerts" size="small">
             <div className="space-y-2">
               {alerts.map((alert) => (
-                <Link
+                <Alert
                   key={alert.id}
-                  href={alert.href}
-                  className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                  showIcon
+                  type={
                     alert.severity === 'danger'
-                      ? 'border-red-200 bg-red-50 text-red-900 hover:bg-red-100'
+                      ? 'error'
                       : alert.severity === 'warning'
-                        ? 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                        : 'border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100'
-                  }`}
-                >
-                  <div className="flex items-start gap-2">
-                    {alert.severity === 'info' ? (
-                      <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                    ) : (
-                      <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                    )}
-                    <div>
-                      <p className="font-semibold">{alert.title}</p>
-                      <p className="opacity-90">{alert.detail}</p>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-4 w-4 flex-shrink-0 mt-0.5" />
-                </Link>
+                        ? 'warning'
+                        : 'info'
+                  }
+                  title={alert.title}
+                  description={alert.detail}
+                  action={
+                    <Link href={alert.href}>
+                      <Button size="small" type="link" icon={<ArrowRightOutlined />}>
+                        Open
+                      </Button>
+                    </Link>
+                  }
+                />
               ))}
             </div>
-          </section>
+          </Card>
         )}
 
         {/* Weekly Limits Widget */}
-        {weeklyWidgets.length > 0 && (
-          <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">Weekly Limits</h3>
-              <Link href="/budget" className="text-xs font-medium text-emerald-700 hover:underline">
-                View all weeks
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {weeklyWidgets.map((w) => (
-                <div
-                  key={w.categoryId}
-                  className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-900">{w.categoryName}</span>
-                    <span className="text-slate-500">
-                      Week {w.currentWeek.weekIndex} · {w.daysLeftInWeek}d left
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Weekly limit</span>
-                    <span className="font-mono font-semibold">{formatINR(w.currentWeek.limit)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Spent this week</span>
-                    <span className="font-mono">{formatINR(w.currentWeek.spent)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Remaining</span>
-                    <span
-                      className={`font-mono font-semibold ${
-                        w.currentWeek.remaining < 0 ? 'text-red-600' : 'text-emerald-700'
-                      }`}
-                    >
-                      {formatINR(w.currentWeek.remaining)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        <WeeklyLimitsSection
+          items={weeklyWidgets}
+          extra={
+            <Link href="/budget">
+              <Button size="small" type="link">
+                View budget
+              </Button>
+            </Link>
+          }
+        />
 
-        {/* Charts */}
+        {/* Recharts inside Ant Design Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Income vs Expense & Monthly Spending */}
-          <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-            <h3 className="text-base font-semibold text-slate-900">
-              Income vs. Expenses (Monthly)
-            </h3>
-            <div className="h-64 w-full">
+          <Card title="Income vs. Expenses (Monthly)" size="small" className="min-w-0">
+            <div className="h-60 sm:h-64 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlySeries}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} width={48} />
                   <Tooltip />
                   <Legend />
                   <Bar dataKey="income" name="Income (₹)" fill="#059669" radius={[4, 4, 0, 0]} />
@@ -363,45 +336,37 @@ export default function DashboardPage() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </section>
+          </Card>
 
-          {/* Category Breakdown */}
-          <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-            <h3 className="text-base font-semibold text-slate-900">
-              Spending by Category (Current Period)
-            </h3>
+          <Card title="Spending by Category (Current Period)" size="small" className="min-w-0">
             {categoryBreakdown.length === 0 ? (
-              <p className="text-sm text-slate-500 py-16 text-center">
+              <div className="py-16 text-center text-slate-500 text-sm">
                 No expenses recorded in this period yet.
-              </p>
+              </div>
             ) : (
-              <div className="h-64 w-full">
+              <div className="h-60 sm:h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={categoryBreakdown}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                     <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} width={48} />
                     <Tooltip />
                     <Bar dataKey="amount" name="Spent (₹)" fill="#0f172a" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             )}
-          </section>
+          </Card>
         </div>
 
-        {/* Budget Use Chart */}
         {budgetUseSeries.length > 0 && (
-          <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-            <h3 className="text-base font-semibold text-slate-900">
-              Budget Use (Allocated vs. Spent)
-            </h3>
-            <div className="h-64 w-full">
+          <Card title="Budget Use (Allocated vs. Spent)" size="small" className="min-w-0">
+            <div className="h-60 sm:h-64 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={budgetUseSeries}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} width={48} />
                   <Tooltip />
                   <Legend />
                   <Bar dataKey="allocated" name="Allocated (₹)" fill="#94a3b8" radius={[4, 4, 0, 0]} />
@@ -409,39 +374,47 @@ export default function DashboardPage() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </section>
+          </Card>
         )}
 
         {/* History Links */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Link
-            href="/months"
-            className="bg-white rounded-xl border border-slate-200 p-4 hover:border-emerald-300 transition-colors flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <CalendarRange className="h-5 w-5 text-emerald-600" />
-              <div>
-                <p className="font-semibold text-sm text-slate-900">Previous Months & Savings</p>
-                <p className="text-xs text-slate-500">Compare monthly carry-forward and savings growth</p>
+          <Link href="/months">
+            <Card hoverable size="small">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <CalendarOutlined className="text-xl text-emerald-600" />
+                  <div>
+                    <Typography.Text strong className="block">
+                      Previous Months & Savings
+                    </Typography.Text>
+                    <Typography.Text type="secondary" className="text-xs">
+                      Compare monthly carry-forward and savings growth
+                    </Typography.Text>
+                  </div>
+                </div>
+                <ArrowRightOutlined className="text-slate-400" />
               </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400" />
+            </Card>
           </Link>
 
-          <Link
-            href="/adjustments"
-            className="bg-white rounded-xl border border-slate-200 p-4 hover:border-emerald-300 transition-colors flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <SlidersHorizontal className="h-5 w-5 text-emerald-600" />
-              <div>
-                <p className="font-semibold text-sm text-slate-900">Past Adjustments</p>
-                <p className="text-xs text-slate-500">
-                  {data.proposals.length} proposal{data.proposals.length === 1 ? '' : 's'} recorded
-                </p>
+          <Link href="/adjustments">
+            <Card hoverable size="small">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <SlidersOutlined className="text-xl text-emerald-600" />
+                  <div>
+                    <Typography.Text strong className="block">
+                      Past Adjustments
+                    </Typography.Text>
+                    <Typography.Text type="secondary" className="text-xs">
+                      {data.proposals.length} proposal{data.proposals.length === 1 ? '' : 's'} recorded
+                    </Typography.Text>
+                  </div>
+                </div>
+                <ArrowRightOutlined className="text-slate-400" />
               </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400" />
+            </Card>
           </Link>
         </div>
       </div>
