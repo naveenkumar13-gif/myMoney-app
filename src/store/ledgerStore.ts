@@ -75,6 +75,7 @@ interface LedgerState {
   hydrate: () => void;
   clearStorageError: () => void;
   updateTrackingStartDate: (date: string) => boolean;
+  markBackupExported: (isoTimestamp?: string) => boolean;
   updateSalarySettings: (input: { salaryAmount: Paise; salaryDay: number }) => boolean;
   updateDefaultTemplate: (template: TemplateItem[]) => boolean;
   saveBudget: (input: {
@@ -157,6 +158,25 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
       ],
     };
 
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  markBackupExported: (isoTimestamp) => {
+    const { data, repository } = get();
+    const ts = isoTimestamp ?? new Date().toISOString();
+    const nextData: LedgerData = {
+      ...data,
+      settings: {
+        ...data.settings,
+        lastBackupExportAt: ts,
+      },
+    };
     const saveResult = repository.save(nextData);
     if (!saveResult.ok) {
       set({ storageError: saveResult.error });

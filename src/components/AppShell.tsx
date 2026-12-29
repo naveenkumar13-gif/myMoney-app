@@ -1,18 +1,20 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeftRight,
   CalendarRange,
+  Download,
   LayoutDashboard,
   PieChart,
   Settings,
   SlidersHorizontal,
   Wallet,
 } from 'lucide-react';
+import { isBackupReminderDue } from '@/lib/engine/dashboard';
 import { useLedgerStore } from '@/store/ledgerStore';
 
 const NAV_ITEMS = [
@@ -30,10 +32,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isHydrated = useLedgerStore((s) => s.isHydrated);
   const storageError = useLedgerStore((s) => s.storageError);
   const clearStorageError = useLedgerStore((s) => s.clearStorageError);
+  const lastBackupExportAt = useLedgerStore((s) => s.data.settings.lastBackupExportAt);
+
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
 
   useEffect(() => {
     hydrate();
+    const timer = setTimeout(() => setNowMs(Date.now()), 0);
+    return () => clearTimeout(timer);
   }, [hydrate]);
+
+  const showBackupReminder =
+    isHydrated &&
+    !reminderDismissed &&
+    nowMs !== null &&
+    isBackupReminderDue(lastBackupExportAt, nowMs);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 text-slate-900">
@@ -53,18 +67,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
-            if (!item.ready) {
-              return (
-                <span
-                  key={item.href}
-                  title="Available in a later phase"
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-slate-400 cursor-not-allowed whitespace-nowrap"
-                >
-                  <Icon className="h-4 w-4 flex-shrink-0" />
-                  <span>{item.label}</span>
-                </span>
-              );
-            }
             return (
               <Link
                 key={item.href}
@@ -92,7 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {storageError && (
           <div
             role="alert"
-            className="mb-6 rounded-lg border border-red-300 bg-red-50 p-4 text-red-900 flex items-start justify-between gap-4"
+            className="mb-4 rounded-lg border border-red-300 bg-red-50 p-4 text-red-900 flex items-start justify-between gap-4"
           >
             <div className="flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
@@ -108,6 +110,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               Dismiss
             </button>
+          </div>
+        )}
+
+        {showBackupReminder && (
+          <div
+            role="status"
+            className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <Download className="h-4 w-4 text-amber-700 flex-shrink-0" />
+              <span>
+                {lastBackupExportAt
+                  ? 'It has been over 7 days since your last JSON backup.'
+                  : 'You have not exported a JSON backup yet. Browser data can be cleared at any time.'}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <Link
+                href="/settings"
+                className="font-semibold text-amber-900 underline hover:text-amber-950"
+              >
+                Export Backup
+              </Link>
+              <button
+                type="button"
+                onClick={() => setReminderDismissed(true)}
+                className="text-amber-700 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 

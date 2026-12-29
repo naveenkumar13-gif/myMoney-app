@@ -33,6 +33,7 @@ export interface Settings {
   trackingStartDate: string; // YYYY-MM-DD
   currency: 'INR';
   defaultTemplate: TemplateItem[];
+  lastBackupExportAt?: string; // ISO 8601 timestamp
 }
 
 export interface Account {

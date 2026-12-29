@@ -18,6 +18,7 @@ import type { Account, AccountType, CategoryType, LedgerData } from '@/types/mod
 export default function SettingsPage() {
   const data = useLedgerStore((s) => s.data);
   const updateTrackingStartDate = useLedgerStore((s) => s.updateTrackingStartDate);
+  const markBackupExported = useLedgerStore((s) => s.markBackupExported);
   const updateSalarySettings = useLedgerStore((s) => s.updateSalarySettings);
   const addAccount = useLedgerStore((s) => s.addAccount);
   const updateAccount = useLedgerStore((s) => s.updateAccount);
@@ -141,6 +142,7 @@ export default function SettingsPage() {
     a.download = `mymoney-backup-${dateStr}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    markBackupExported();
   }
 
   async function handleSelectBackupFile(e: React.ChangeEvent<HTMLInputElement>) {
