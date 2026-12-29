@@ -8,6 +8,7 @@ import {
   ArrowLeftRight,
   CalendarRange,
   Download,
+  FileText,
   LayoutDashboard,
   PieChart,
   Settings,
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { href: '/budget', label: 'Budget', icon: PieChart, ready: true },
   { href: '/adjustments', label: 'Adjustments', icon: SlidersHorizontal, ready: true },
   { href: '/months', label: 'Months', icon: CalendarRange, ready: true },
+  { href: '/pdf', label: 'PDF Analyzer', icon: FileText, ready: true },
   { href: '/settings', label: 'Settings & Backup', icon: Settings, ready: true },
 ] as const;
 
