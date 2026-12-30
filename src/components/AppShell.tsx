@@ -165,6 +165,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <Layout className="min-h-screen overflow-x-hidden">
+      {isNavigating && (
+        <div
+          aria-label="Navigating"
+          className="fixed top-0 inset-x-0 h-1 bg-emerald-500 animate-pulse z-50"
+        />
+      )}
       {/* Desktop Sidebar */}
       <Sider
         width={240}
@@ -244,14 +250,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
           )}
 
-          {!isHydrated || isNavigating ? (
+          {!isHydrated ? (
             <div className="py-20 flex justify-center">
-              <Spin
-                size="large"
-                description={
-                  isNavigating ? 'Loading page...' : 'Loading ledger from local storage...'
-                }
-              />
+              <Spin size="large" description="Loading ledger from local storage..." />
             </div>
           ) : (
             children
