@@ -57,7 +57,7 @@ export default function MonthsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="flex flex-col gap-6">
         <div>
           <Typography.Title level={3} className="!mb-0">
             Monthly History
@@ -67,7 +67,7 @@ export default function MonthsPage() {
           </Typography.Text>
         </div>
 
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4">
           {summaries.map(({ summary: s, family }) => (
             <Card
               key={`${s.periodStart}-${s.periodEnd}`}

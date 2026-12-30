@@ -217,7 +217,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Typography.Text>
         </Header>
 
-        <Content className="p-4 sm:p-6 md:p-8 pb-24 md:pb-10 max-w-5xl w-full mx-auto space-y-6 min-w-0">
+        <Content className="p-4 sm:p-6 md:p-8 pb-24 md:pb-10 max-w-5xl w-full mx-auto flex flex-col gap-6 min-w-0">
           {storageError && (
             <Alert
               type="error"

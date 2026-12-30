@@ -473,7 +473,7 @@ export default function BudgetPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Typography.Title level={3} className="!mb-0">

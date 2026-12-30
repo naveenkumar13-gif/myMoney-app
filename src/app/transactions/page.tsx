@@ -389,7 +389,7 @@ export default function TransactionsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Typography.Title level={3} className="!mb-0">
@@ -545,7 +545,7 @@ export default function TransactionsPage() {
         </Card>
 
         {/* Mobile List of Cards (< 768px) */}
-        <div className="md:hidden space-y-3">
+        <div className="md:hidden flex flex-col gap-3">
           {filteredTransactions.length === 0 ? (
             <Card size="small">
               <Empty description="No transactions match your filters." />

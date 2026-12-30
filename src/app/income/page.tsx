@@ -225,7 +225,7 @@ export default function IncomePage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Typography.Title level={3} className="!mb-0">
@@ -274,7 +274,7 @@ export default function IncomePage() {
         </div>
 
         {/* Mobile Card List */}
-        <div className="md:hidden space-y-3">
+        <div className="md:hidden flex flex-col gap-3">
           {incomeTransactions.length === 0 ? (
             <Card size="small">
               <Empty description="No income recorded yet." />

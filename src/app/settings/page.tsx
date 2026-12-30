@@ -203,7 +203,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="flex flex-col gap-6">
         <div>
           <Typography.Title level={3} className="!mb-0">
             Settings & Backup
