@@ -3,6 +3,8 @@ import type {
   Allocation,
   Budget,
   Category,
+  FamilyCommitment,
+  FamilyPayment,
   Paise,
   Proposal,
   Transaction,
@@ -12,6 +14,10 @@ import {
   evaluateBudgetAllocations,
   type WeeklyLimitSnapshot,
 } from '@/lib/engine/budget';
+import {
+  calculateFamilySummary,
+  calculatePeriodFinancialOverview,
+} from '@/lib/engine/family';
 import { paiseToRupees, rupeesToPaise } from '@/lib/money';
 import { listBudgetPeriods, summarizeBudgetPeriod } from '@/lib/engine/periods';
 
@@ -21,6 +27,24 @@ export interface MonthlyChartPoint {
   income: number; // rupees for Recharts
   expenses: number; // rupees for Recharts
   savings: number; // rupees for Recharts
+}
+
+export interface MonthlyMoneyFlowPoint {
+  label: string;
+  periodStart: string;
+  income: number;
+  personalExpenses: number;
+  familySupport: number;
+  incomePaise: Paise;
+  personalExpensesPaise: Paise;
+  familySupportPaise: Paise;
+}
+
+export interface PersonalExpenseCategoryItem {
+  categoryId: string;
+  name: string;
+  paise: Paise;
+  percent: number;
 }
 
 export interface CategoryBreakdownPoint {
@@ -117,6 +141,130 @@ export function buildCategoryBreakdown(
       paise,
     }))
     .sort((a, b) => b.paise - a.paise);
+}
+
+export function buildMonthlyMoneyFlowSeries(params: {
+  trackingStartDate: string;
+  endDate: string;
+  salaryDay: number;
+  accounts: Account[];
+  transactions: Transaction[];
+  familyCommitments: FamilyCommitment[];
+  familyPayments: FamilyPayment[];
+  plannedSalary: Paise;
+}): MonthlyMoneyFlowPoint[] {
+  const {
+    trackingStartDate,
+    endDate,
+    salaryDay,
+    accounts,
+    transactions,
+    familyCommitments,
+    familyPayments,
+    plannedSalary,
+  } = params;
+
+  const periods = listBudgetPeriods(trackingStartDate, endDate, salaryDay);
+  return periods.map((p) => {
+    const s = summarizeBudgetPeriod(
+      p.periodStart,
+      p.periodEnd,
+      accounts,
+      transactions,
+      plannedSalary,
+      trackingStartDate
+    );
+    const commitment = familyCommitments.find(
+      (c) => c.periodStart === p.periodStart && c.periodEnd === p.periodEnd
+    );
+    const family = calculateFamilySummary(
+      commitment,
+      familyPayments,
+      transactions,
+      p.periodStart,
+      p.periodEnd,
+      trackingStartDate
+    );
+    const overview = calculatePeriodFinancialOverview({
+      availableFunds: s.availableWithCarryForward,
+      familySummary: family,
+      transactions,
+      periodStart: p.periodStart,
+      periodEnd: p.periodEnd,
+      trackingStartDate,
+    });
+
+    return {
+      label: p.periodStart.slice(0, 7),
+      periodStart: p.periodStart,
+      income: paiseToRupees(s.income),
+      personalExpenses: paiseToRupees(overview.personalExpenses),
+      familySupport: paiseToRupees(overview.familyPaid),
+      incomePaise: s.income,
+      personalExpensesPaise: overview.personalExpenses,
+      familySupportPaise: overview.familyPaid,
+    };
+  });
+}
+
+export function buildPersonalExpenseBreakdown(params: {
+  categories: Category[];
+  transactions: Transaction[];
+  familyCommitments: FamilyCommitment[];
+  familyPayments: FamilyPayment[];
+  periodStart: string;
+  periodEnd: string;
+  trackingStartDate?: string;
+}): { items: PersonalExpenseCategoryItem[]; totalPersonalPaise: Paise } {
+  const {
+    categories,
+    transactions,
+    familyCommitments,
+    familyPayments,
+    periodStart,
+    periodEnd,
+    trackingStartDate,
+  } = params;
+
+  const commitment = familyCommitments.find(
+    (c) => c.periodStart === periodStart && c.periodEnd === periodEnd
+  );
+  const family = calculateFamilySummary(
+    commitment,
+    familyPayments,
+    transactions,
+    periodStart,
+    periodEnd,
+    trackingStartDate
+  );
+  const familyTxIds = new Set(family.paymentTransactions.map((t) => t.id));
+  const catById = new Map(categories.map((c) => [c.id, c]));
+  const totals = new Map<string, Paise>();
+  let totalPersonalPaise = 0;
+
+  for (const tx of transactions) {
+    if (tx.type !== 'expense') continue;
+    if (tx.date < periodStart || tx.date > periodEnd) continue;
+    if (trackingStartDate && tx.date < trackingStartDate) continue;
+    if (familyTxIds.has(tx.id) || tx.categoryId === 'cat-family') continue;
+
+    totals.set(tx.categoryId, (totals.get(tx.categoryId) ?? 0) + tx.amount);
+    totalPersonalPaise += tx.amount;
+  }
+
+  const items: PersonalExpenseCategoryItem[] = Array.from(totals.entries())
+    .map(([categoryId, paise]) => ({
+      categoryId,
+      name: catById.get(categoryId)?.name ?? categoryId,
+      paise,
+      percent:
+        totalPersonalPaise > 0
+          ? Math.round((paise / totalPersonalPaise) * 1000) / 10
+          : 0,
+    }))
+    .sort((a, b) => b.paise - a.paise);
+
+  return { items, totalPersonalPaise };
 }
 
 export function buildBudgetUseSeries(
