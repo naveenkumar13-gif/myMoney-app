@@ -10,6 +10,8 @@ import type {
   Category,
   CategoryType,
   ChangeLog,
+  FamilyCommitment,
+  FamilyPayment,
   LedgerData,
   Paise,
   Proposal,
@@ -18,6 +20,8 @@ import type {
   Transaction,
 } from '@/types/models';
 import { createInitialLedgerData } from '@/lib/defaults';
+import { rebalanceAllocationsForCapacity } from '@/lib/engine/family';
+import { summarizeBudgetPeriod } from '@/lib/engine/periods';
 import { defaultRepository } from '@/lib/storage/localStorageRepository';
 import type { LedgerRepository } from '@/lib/storage/repository';
 
@@ -92,6 +96,21 @@ interface LedgerState {
   updateProposalItems: (proposalId: string, items: ProposalItem[]) => boolean;
   approveProposal: (proposalId: string) => boolean;
   rejectProposal: (proposalId: string) => boolean;
+  saveFamilyCommitment: (input: {
+    periodStart: string;
+    periodEnd: string;
+    plannedAmount: Paise;
+    notes: string;
+  }) => { ok: boolean; proposalCreated: boolean };
+  releaseFamilyCommitment: (commitmentId: string) => boolean;
+  recordFamilyPayment: (input: {
+    commitmentId: string;
+    accountId: string;
+    amount: Paise;
+    date: string;
+    description: string;
+    paymentMethod: string;
+  }) => boolean;
   addAccount: (name: string, type: AccountType, openingBalance: Paise) => boolean;
   updateAccount: (
     accountId: string,
@@ -441,6 +460,193 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     return true;
   },
 
+  saveFamilyCommitment: ({ periodStart, periodEnd, plannedAmount, notes }) => {
+    if (plannedAmount < 0 || !Number.isInteger(plannedAmount)) {
+      return { ok: false, proposalCreated: false };
+    }
+    const { data, repository } = get();
+    const nowIso = new Date().toISOString();
+    const existing = data.familyCommitments.find(
+      (c) => c.periodStart === periodStart && c.periodEnd === periodEnd
+    );
+
+    const commitment: FamilyCommitment = existing
+      ? {
+          ...existing,
+          plannedAmount,
+          notes: notes.trim(),
+          status: 'active',
+          updatedAt: nowIso,
+        }
+      : {
+          id: makeId('fc'),
+          periodStart,
+          periodEnd,
+          plannedAmount,
+          notes: notes.trim(),
+          status: 'active',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+    const nextCommitments = existing
+      ? data.familyCommitments.map((c) => (c.id === existing.id ? commitment : c))
+      : [...data.familyCommitments, commitment];
+
+    const nextLogs = [
+      ...data.changeLogs,
+      makeChangeLog(
+        'FamilyCommitment',
+        commitment.id,
+        existing ? 'update' : 'create',
+        existing ?? null,
+        commitment
+      ),
+    ];
+
+    let nextProposals = data.proposals;
+    let proposalCreated = false;
+
+    // Check if an active budget exists for this period and now exceeds Personal Budget Capacity
+    const periodBudget = data.budgets.find(
+      (b) => b.periodStart === periodStart && b.periodEnd === periodEnd
+    );
+    if (periodBudget) {
+      const budgetAllocs = data.allocations.filter(
+        (a) => a.budgetId === periodBudget.id
+      );
+      const totalAllocated = budgetAllocs.reduce((s, a) => s + a.amount, 0);
+      const summary = summarizeBudgetPeriod(
+        periodStart,
+        periodEnd,
+        data.accounts,
+        data.transactions,
+        data.settings.salaryAmount,
+        data.settings.trackingStartDate
+      );
+      const newCapacity = summary.availableWithCarryForward - plannedAmount;
+
+      if (totalAllocated > newCapacity && budgetAllocs.length > 0) {
+        const rebalance = rebalanceAllocationsForCapacity({
+          allocations: budgetAllocs,
+          newCapacity: Math.max(0, newCapacity),
+          reason: `Family commitment updated to ₹${(plannedAmount / 100).toLocaleString('en-IN')}`,
+        });
+        const proposal: Proposal = {
+          id: makeId('prop'),
+          budgetId: periodBudget.id,
+          reason: rebalance.reason,
+          items: rebalance.items,
+          status: 'pending',
+        };
+        nextProposals = [...nextProposals, proposal];
+        nextLogs.push(makeChangeLog('Proposal', proposal.id, 'create', null, proposal));
+        proposalCreated = true;
+      }
+    }
+
+    const nextData: LedgerData = {
+      ...data,
+      familyCommitments: nextCommitments,
+      proposals: nextProposals,
+      changeLogs: nextLogs,
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return { ok: false, proposalCreated: false };
+    }
+    set({ data: nextData, storageError: null });
+    return { ok: true, proposalCreated };
+  },
+
+  releaseFamilyCommitment: (commitmentId) => {
+    const { data, repository } = get();
+    const existing = data.familyCommitments.find((c) => c.id === commitmentId);
+    if (!existing) return false;
+
+    const updated: FamilyCommitment = {
+      ...existing,
+      status: 'released',
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextData: LedgerData = {
+      ...data,
+      familyCommitments: data.familyCommitments.map((c) =>
+        c.id === commitmentId ? updated : c
+      ),
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('FamilyCommitment', commitmentId, 'update', existing, updated),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
+  recordFamilyPayment: ({
+    commitmentId,
+    accountId,
+    amount,
+    date,
+    description,
+    paymentMethod,
+  }) => {
+    if (amount <= 0 || !Number.isInteger(amount)) return false;
+    const { data, repository } = get();
+    const commitment = data.familyCommitments.find((c) => c.id === commitmentId);
+    if (!commitment) return false;
+
+    const tx: Transaction = {
+      id: makeId('tx'),
+      accountId,
+      categoryId: 'cat-family',
+      type: 'expense',
+      amount,
+      date,
+      description: description.trim() || 'Family contribution payment',
+      paymentMethod: paymentMethod.trim() || 'UPI',
+      source: '',
+    };
+
+    const payment: FamilyPayment = {
+      id: makeId('fp'),
+      commitmentId,
+      transactionId: tx.id,
+      amount,
+      paidAt: date,
+    };
+
+    const nextData: LedgerData = {
+      ...data,
+      transactions: [...data.transactions, tx],
+      familyPayments: [...data.familyPayments, payment],
+      changeLogs: [
+        ...data.changeLogs,
+        makeChangeLog('FamilyPayment', payment.id, 'create', null, {
+          payment,
+          transaction: tx,
+        }),
+      ],
+    };
+
+    const saveResult = repository.save(nextData);
+    if (!saveResult.ok) {
+      set({ storageError: saveResult.error });
+      return false;
+    }
+    set({ data: nextData, storageError: null });
+    return true;
+  },
+
   addAccount: (name, type, openingBalance) => {
     const { data, repository } = get();
     const trimmed = name.trim();
@@ -616,6 +822,11 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     const nextData: LedgerData = {
       ...data,
       transactions: data.transactions.map((t) => (t.id === txId ? updated : t)),
+      familyPayments: data.familyPayments.map((fp) =>
+        fp.transactionId === txId
+          ? { ...fp, amount: updated.amount, paidAt: updated.date }
+          : fp
+      ),
       changeLogs: [
         ...data.changeLogs,
         makeChangeLog('Transaction', txId, 'update', existing, updated),
@@ -755,6 +966,9 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     const nextData: LedgerData = {
       ...data,
       transactions: data.transactions.filter((t) => !idsToDelete.has(t.id)),
+      familyPayments: data.familyPayments.filter(
+        (fp) => !idsToDelete.has(fp.transactionId)
+      ),
       changeLogs: [
         ...data.changeLogs,
         makeChangeLog(

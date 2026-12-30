@@ -144,6 +144,8 @@ export function createInitialLedgerData(): LedgerData {
     budgets: [],
     allocations: [],
     proposals: [],
+    familyCommitments: [],
+    familyPayments: [],
     changeLogs: [],
   };
 }

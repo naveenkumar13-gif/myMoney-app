@@ -19,10 +19,11 @@ import {
   Typography,
 } from 'antd';
 import {
+  BankOutlined,
   CalendarOutlined,
   DashboardOutlined,
   EllipsisOutlined,
-  FilePdfOutlined,
+  HeartOutlined,
   PieChartOutlined,
   PlusOutlined,
   SettingOutlined,
@@ -39,19 +40,21 @@ const { Sider, Content, Header } = Layout;
 
 const DESKTOP_NAV_ITEMS = [
   { key: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
-  { key: '/transactions', label: 'Transactions', icon: <SwapOutlined /> },
-  { key: '/budget', label: 'Budget', icon: <PieChartOutlined /> },
-  { key: '/adjustments', label: 'Adjustments', icon: <SlidersOutlined /> },
-  { key: '/months', label: 'Months', icon: <CalendarOutlined /> },
-  { key: '/pdf', label: 'PDF Analyzer', icon: <FilePdfOutlined /> },
-  { key: '/settings', label: 'Settings & Backup', icon: <SettingOutlined /> },
+  { key: '/income', label: 'Monthly Income', icon: <BankOutlined /> },
+  { key: '/family', label: 'Family Commitments', icon: <HeartOutlined /> },
+  { key: '/budget', label: 'Budget Planner', icon: <PieChartOutlined /> },
+  { key: '/transactions', label: 'Expense Tracker', icon: <SwapOutlined /> },
+  { key: '/adjustments', label: 'Budget Adjustments', icon: <SlidersOutlined /> },
+  { key: '/months', label: 'Monthly History', icon: <CalendarOutlined /> },
+  { key: '/settings', label: 'Settings', icon: <SettingOutlined /> },
 ];
 
 const MORE_NAV_ITEMS = [
-  { key: '/adjustments', label: 'Adjustments', icon: <SlidersOutlined /> },
-  { key: '/months', label: 'Months', icon: <CalendarOutlined /> },
-  { key: '/pdf', label: 'PDF Analyzer', icon: <FilePdfOutlined /> },
-  { key: '/settings', label: 'Settings & Backup', icon: <SettingOutlined /> },
+  { key: '/income', label: 'Monthly Income', icon: <BankOutlined /> },
+  { key: '/family', label: 'Family Commitments', icon: <HeartOutlined /> },
+  { key: '/adjustments', label: 'Budget Adjustments', icon: <SlidersOutlined /> },
+  { key: '/months', label: 'Monthly History', icon: <CalendarOutlined /> },
+  { key: '/settings', label: 'Settings', icon: <SettingOutlined /> },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

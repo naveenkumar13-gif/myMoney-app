@@ -3,13 +3,27 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  Pencil,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react';
+  Alert,
+  App as AntdApp,
+  Button,
+  Card,
+  Checkbox,
+  Empty,
+  Form,
+  Input,
+  Popconfirm,
+  Select,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  CheckOutlined,
+  CloseOutlined,
+  EditOutlined,
+  SaveOutlined,
+} from '@ant-design/icons';
 import { AppShell } from '@/components/AppShell';
 import { generateAdjustmentProposal } from '@/lib/engine/adjustment';
 import { getBudgetPeriodForDate } from '@/lib/engine/budget';
@@ -19,6 +33,7 @@ import { useLedgerStore } from '@/store/ledgerStore';
 import type { Proposal, ProposalItem } from '@/types/models';
 
 export default function AdjustmentsPage() {
+  const { message } = AntdApp.useApp();
   const data = useLedgerStore((s) => s.data);
   const createProposal = useLedgerStore((s) => s.createProposal);
   const updateProposalItems = useLedgerStore((s) => s.updateProposalItems);
@@ -71,24 +86,22 @@ export default function AdjustmentsPage() {
     [data.categories]
   );
 
-  const [targetCategoryId, setTargetCategoryId] = useState('cat-family');
+  const [targetCategoryId, setTargetCategoryId] = useState('cat-rent');
   const [increaseInput, setIncreaseInput] = useState('');
   const [reason, setReason] = useState('');
   const [useCarryForward, setUseCarryForward] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [shortfallNote, setShortfallNote] = useState<string | null>(null);
 
-  // Inline editing state for pending proposal
   const [editingProposalId, setEditingProposalId] = useState<string | null>(null);
   const [editedAmounts, setEditedAmounts] = useState<Record<string, string>>({});
 
-  function handleGenerateProposal(e: React.FormEvent) {
-    e.preventDefault();
+  function handleGenerateProposal() {
     setFormError(null);
     setShortfallNote(null);
 
     if (!activeBudget || budgetAllocations.length === 0) {
-      setFormError('Save a budget first on the Budget page before creating an adjustment.');
+      setFormError('Save a budget first on the Budget Planner page.');
       return;
     }
 
@@ -114,11 +127,14 @@ export default function AdjustmentsPage() {
 
     const ok = createProposal({
       budgetId: activeBudget.id,
-      reason: reason.trim() || `Increase ${categoryById.get(targetCategoryId)?.name ?? targetCategoryId}`,
+      reason:
+        reason.trim() ||
+        `Increase ${categoryById.get(targetCategoryId)?.name ?? targetCategoryId}`,
       items: result.items,
     });
 
     if (ok) {
+      message.success('Adjustment proposal generated.');
       setIncreaseInput('');
       setReason('');
     }
@@ -151,288 +167,276 @@ export default function AdjustmentsPage() {
     if (updateProposalItems(proposal.id, nextItems)) {
       setEditingProposalId(null);
       setFormError(null);
+      message.success('Proposal updated.');
     }
   }
 
-  const proposalsReversed = useMemo(
-    () => [...data.proposals].reverse(),
-    [data.proposals]
-  );
+  const proposalsReversed = useMemo(() => [...data.proposals].reverse(), [data.proposals]);
 
   return (
     <AppShell>
       <div className="space-y-6">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Budget Adjustments</h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Generate proposals when commitments increase. Locked categories and minimums are respected, and changes apply only after you approve.
-          </p>
+          <Typography.Title level={3} className="!mb-0">
+            Budget Adjustments
+          </Typography.Title>
+          <Typography.Text type="secondary" className="text-sm">
+            Review allocation proposals when income or family commitments change. Changes apply only after approval.
+          </Typography.Text>
         </div>
 
         {!activeBudget && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-            No saved budget found yet.{' '}
-            <Link href="/budget" className="font-medium underline">
-              Create and save a budget
-            </Link>{' '}
-            first.
-          </div>
+          <Alert
+            type="warning"
+            showIcon
+            title="No saved budget found yet."
+            action={
+              <Link href="/budget">
+                <Button size="small" type="primary">
+                  Open Budget Planner
+                </Button>
+              </Link>
+            }
+          />
         )}
 
-        {/* Proposal Generator */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-5 w-5 text-emerald-600" />
-            <h3 className="text-base font-semibold text-slate-900">New Adjustment Proposal</h3>
-          </div>
+        <Card size="small" title="New Adjustment Proposal">
+          {formError && <Alert type="error" showIcon title={formError} className="mb-3" />}
+          {shortfallNote && <Alert type="warning" showIcon title={shortfallNote} className="mb-3" />}
 
-          {formError && (
-            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {formError}
-            </div>
-          )}
-
-          {shortfallNote && (
-            <div className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0" />
-              <span>{shortfallNote}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleGenerateProposal} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Category Increasing</label>
-              <select
-                value={targetCategoryId}
-                onChange={(e) => setTargetCategoryId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-              >
-                {data.categories
-                  .filter((c) => c.isActive && (c.type === 'expense' || c.type === 'savings'))
-                  .map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Additional Amount (₹)</label>
-              <input
-                type="text"
-                placeholder="e.g. 5000"
-                value={increaseInput}
-                onChange={(e) => setIncreaseInput(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Reason</label>
-              <input
-                type="text"
-                placeholder="e.g. Unexpected medical bill"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-
-            <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={useCarryForward}
-                  onChange={(e) => setUseCarryForward(e.target.checked)}
+          <Form layout="vertical" onFinish={handleGenerateProposal}>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Form.Item label="Category Increasing">
+                <Select
+                  size="large"
+                  value={targetCategoryId}
+                  onChange={setTargetCategoryId}
+                  options={data.categories
+                    .filter(
+                      (c) =>
+                        c.isActive &&
+                        c.id !== 'cat-family' &&
+                        (c.type === 'expense' || c.type === 'savings')
+                    )
+                    .map((c) => ({ label: c.name, value: c.id }))}
                 />
-                <span>
-                  Allow using spendable carry-forward (
-                  <span className="font-mono font-medium">
-                    {formatINR(Math.max(0, periodSummary.spendableOpeningBalance))}
-                  </span>
-                  ) if needed
+              </Form.Item>
+              <Form.Item label="Additional Amount (₹)">
+                <Input
+                  size="large"
+                  inputMode="decimal"
+                  placeholder="e.g. 2000"
+                  value={increaseInput}
+                  onChange={(e) => setIncreaseInput(e.target.value)}
+                  className="font-mono"
+                />
+              </Form.Item>
+              <Form.Item label="Reason">
+                <Input
+                  size="large"
+                  placeholder="e.g. Rent increase"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </Form.Item>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Checkbox
+                checked={useCarryForward}
+                onChange={(e) => setUseCarryForward(e.target.checked)}
+              >
+                Allow using spendable carry-forward (
+                <span className="font-mono font-medium">
+                  {formatINR(Math.max(0, periodSummary.spendableOpeningBalance))}
                 </span>
-              </label>
-
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
+                ) if needed
+              </Checkbox>
+              <Button
+                type="primary"
+                htmlType="submit"
+                size="large"
+                className="!min-h-[44px]"
               >
                 Generate Proposal
-              </button>
+              </Button>
             </div>
-          </form>
-        </section>
+          </Form>
+        </Card>
 
-        {/* Proposals List */}
-        <section className="space-y-4">
-          {proposalsReversed.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-              No adjustment proposals yet.
-            </div>
-          ) : (
-            proposalsReversed.map((proposal) => {
+        {proposalsReversed.length === 0 ? (
+          <Card size="small">
+            <Empty description="No adjustment proposals yet." />
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            {proposalsReversed.map((proposal) => {
               const isEditing = editingProposalId === proposal.id;
               const totalOld = proposal.items.reduce((s, i) => s + i.oldAmount, 0);
               const totalNew = proposal.items.reduce((s, i) => s + i.newAmount, 0);
-              const netDiff = totalNew - totalOld;
+
+              const cols: ColumnsType<ProposalItem> = [
+                {
+                  title: 'Category',
+                  key: 'category',
+                  render: (_, item) => (
+                    <span className="font-medium">
+                      {categoryById.get(item.categoryId)?.name ?? item.categoryId}
+                    </span>
+                  ),
+                },
+                {
+                  title: 'Original',
+                  key: 'oldAmount',
+                  align: 'right',
+                  render: (_, item) => (
+                    <span className="font-mono text-xs">{formatINR(item.oldAmount)}</span>
+                  ),
+                },
+                {
+                  title: 'Proposed',
+                  key: 'newAmount',
+                  align: 'right',
+                  render: (_, item) =>
+                    isEditing ? (
+                      <Input
+                        size="small"
+                        inputMode="decimal"
+                        value={editedAmounts[item.categoryId] ?? ''}
+                        onChange={(e) =>
+                          setEditedAmounts((prev) => ({
+                            ...prev,
+                            [item.categoryId]: e.target.value,
+                          }))
+                        }
+                        className="w-24 text-right font-mono"
+                      />
+                    ) : (
+                      <span className="font-mono text-xs">{formatINR(item.newAmount)}</span>
+                    ),
+                },
+                {
+                  title: 'Difference',
+                  key: 'difference',
+                  align: 'right',
+                  render: (_, item) => (
+                    <span
+                      className={`font-mono text-xs font-medium ${
+                        item.difference > 0
+                          ? 'text-emerald-700'
+                          : item.difference < 0
+                            ? 'text-rose-700'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {item.difference > 0 ? '+' : ''}
+                      {formatINR(item.difference)}
+                    </span>
+                  ),
+                },
+              ];
 
               return (
-                <div
+                <Card
                   key={proposal.id}
-                  className="bg-white rounded-xl border border-slate-200 p-5 space-y-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-semibold text-slate-900">{proposal.reason}</h4>
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${
-                            proposal.status === 'approved'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : proposal.status === 'rejected'
-                                ? 'bg-slate-100 text-slate-600'
-                                : 'bg-amber-100 text-amber-800'
-                          }`}
+                  size="small"
+                  title={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{proposal.reason}</span>
+                      <Tag
+                        color={
+                          proposal.status === 'approved'
+                            ? 'green'
+                            : proposal.status === 'rejected'
+                              ? 'default'
+                              : 'orange'
+                        }
+                      >
+                        {proposal.status}
+                      </Tag>
+                    </div>
+                  }
+                  extra={
+                    proposal.status === 'pending' &&
+                    (isEditing ? (
+                      <div className="flex gap-2">
+                        <Button
+                          size="small"
+                          type="primary"
+                          icon={<SaveOutlined />}
+                          onClick={() => saveEditedProposal(proposal)}
                         >
-                          {proposal.status}
-                        </span>
+                          Save
+                        </Button>
+                        <Button size="small" onClick={() => setEditingProposalId(null)}>
+                          Cancel
+                        </Button>
                       </div>
-                      {proposal.approvedAt && (
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Approved at {proposal.approvedAt}
-                        </p>
-                      )}
-                    </div>
-
-                    {proposal.status === 'pending' && (
-                      <div className="flex flex-wrap gap-2">
-                        {isEditing ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => saveEditedProposal(proposal)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium"
-                            >
-                              Save Edits
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingProposalId(null)}
-                              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-700"
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => startEditProposal(proposal)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => approveProposal(proposal.id)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              Approve & Apply
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => rejectProposal(proposal.id)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              Reject
-                            </button>
-                          </>
-                        )}
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button
+                          size="small"
+                          icon={<EditOutlined />}
+                          onClick={() => startEditProposal(proposal)}
+                        >
+                          Edit
+                        </Button>
+                        <Popconfirm
+                          title="Approve and apply this budget?"
+                          onConfirm={() => {
+                            if (approveProposal(proposal.id)) {
+                              message.success('Proposal approved and applied.');
+                            }
+                          }}
+                        >
+                          <Button size="small" type="primary" icon={<CheckOutlined />}>
+                            Approve
+                          </Button>
+                        </Popconfirm>
+                        <Popconfirm
+                          title="Reject this proposal?"
+                          onConfirm={() => {
+                            if (rejectProposal(proposal.id)) {
+                              message.info('Proposal rejected.');
+                            }
+                          }}
+                        >
+                          <Button size="small" danger icon={<CloseOutlined />}>
+                            Reject
+                          </Button>
+                        </Popconfirm>
                       </div>
+                    ))
+                  }
+                >
+                  <Table
+                    rowKey="categoryId"
+                    columns={cols}
+                    dataSource={proposal.items}
+                    pagination={false}
+                    size="small"
+                    scroll={{ x: 'max-content' }}
+                    summary={() => (
+                      <Table.Summary.Row className="font-semibold">
+                        <Table.Summary.Cell index={0}>Total</Table.Summary.Cell>
+                        <Table.Summary.Cell index={1} align="right">
+                          <span className="font-mono text-xs">{formatINR(totalOld)}</span>
+                        </Table.Summary.Cell>
+                        <Table.Summary.Cell index={2} align="right">
+                          <span className="font-mono text-xs">{formatINR(totalNew)}</span>
+                        </Table.Summary.Cell>
+                        <Table.Summary.Cell index={3} align="right">
+                          <span className="font-mono text-xs">
+                            {formatINR(totalNew - totalOld)}
+                          </span>
+                        </Table.Summary.Cell>
+                      </Table.Summary.Row>
                     )}
-                  </div>
-
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                          <th className="py-1.5 pr-3">Category</th>
-                          <th className="py-1.5 pr-3 text-right">Original</th>
-                          <th className="py-1.5 pr-3 text-right">Revised</th>
-                          <th className="py-1.5 text-right">Difference</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {proposal.items.map((item) => (
-                          <tr key={item.categoryId}>
-                            <td className="py-1.5 pr-3 font-medium text-slate-800">
-                              {categoryById.get(item.categoryId)?.name ?? item.categoryId}
-                            </td>
-                            <td className="py-1.5 pr-3 text-right font-mono text-xs">
-                              {formatINR(item.oldAmount)}
-                            </td>
-                            <td className="py-1.5 pr-3 text-right font-mono text-xs">
-                              {isEditing ? (
-                                <input
-                                  type="text"
-                                  value={editedAmounts[item.categoryId] ?? ''}
-                                  onChange={(e) =>
-                                    setEditedAmounts((prev) => ({
-                                      ...prev,
-                                      [item.categoryId]: e.target.value,
-                                    }))
-                                  }
-                                  className="w-24 rounded border border-slate-300 px-2 py-0.5 text-right font-mono text-xs"
-                                />
-                              ) : (
-                                formatINR(item.newAmount)
-                              )}
-                            </td>
-                            <td
-                              className={`py-1.5 text-right font-mono text-xs font-medium ${
-                                item.difference > 0
-                                  ? 'text-emerald-700'
-                                  : item.difference < 0
-                                    ? 'text-rose-700'
-                                    : 'text-slate-400'
-                              }`}
-                            >
-                              {item.difference > 0 ? '+' : ''}
-                              {formatINR(item.difference)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="border-t border-slate-200 font-semibold text-xs">
-                          <td className="py-2 pr-3">Total</td>
-                          <td className="py-2 pr-3 text-right font-mono">{formatINR(totalOld)}</td>
-                          <td className="py-2 pr-3 text-right font-mono">{formatINR(totalNew)}</td>
-                          <td className="py-2 text-right font-mono">
-                            {netDiff > 0 ? '+' : ''}
-                            {formatINR(netDiff)}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-
-                  {proposal.status === 'approved' && (
-                    <div className="flex items-center gap-2 text-xs text-emerald-700">
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>Applied to budget allocations (no transactions created).</span>
-                    </div>
-                  )}
-                </div>
+                  />
+                </Card>
               );
-            })
-          )}
-        </section>
+            })}
+          </div>
+        )}
       </div>
     </AppShell>
   );

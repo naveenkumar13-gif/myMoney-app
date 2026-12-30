@@ -6,7 +6,9 @@ import {
   Alert,
   Button,
   Card,
+  Progress,
   Statistic,
+  Tag,
   Typography,
 } from 'antd';
 import {
@@ -29,6 +31,10 @@ import { AppShell } from '@/components/AppShell';
 import { WeeklyLimitsSection } from '@/components/WeeklyLimitsSection';
 import { getBudgetPeriodForDate } from '@/lib/engine/budget';
 import {
+  calculateFamilySummary,
+  calculatePeriodFinancialOverview,
+} from '@/lib/engine/family';
+import {
   buildBudgetUseSeries,
   buildCategoryBreakdown,
   buildDashboardAlerts,
@@ -36,6 +42,7 @@ import {
   buildWeeklyWidgetItems,
 } from '@/lib/engine/dashboard';
 import { calculateBalances } from '@/lib/engine/ledger';
+import { summarizeBudgetPeriod } from '@/lib/engine/periods';
 import { formatINR } from '@/lib/money';
 import { useLedgerStore } from '@/store/ledgerStore';
 
@@ -65,6 +72,82 @@ export default function DashboardPage() {
   const period = useMemo(
     () => getBudgetPeriodForDate(latestDate, data.settings.salaryDay),
     [latestDate, data.settings.salaryDay]
+  );
+
+  const periodSummary = useMemo(
+    () =>
+      summarizeBudgetPeriod(
+        period.periodStart,
+        period.periodEnd,
+        data.accounts,
+        data.transactions,
+        data.settings.salaryAmount,
+        data.settings.trackingStartDate
+      ),
+    [
+      period.periodStart,
+      period.periodEnd,
+      data.accounts,
+      data.transactions,
+      data.settings.salaryAmount,
+      data.settings.trackingStartDate,
+    ]
+  );
+
+  const currentCommitment = useMemo(
+    () =>
+      data.familyCommitments.find(
+        (c) => c.periodStart === period.periodStart && c.periodEnd === period.periodEnd
+      ),
+    [data.familyCommitments, period.periodStart, period.periodEnd]
+  );
+
+  const familySummary = useMemo(
+    () =>
+      calculateFamilySummary(
+        currentCommitment,
+        data.familyPayments,
+        data.transactions,
+        period.periodStart,
+        period.periodEnd,
+        data.settings.trackingStartDate
+      ),
+    [
+      currentCommitment,
+      data.familyPayments,
+      data.transactions,
+      period.periodStart,
+      period.periodEnd,
+      data.settings.trackingStartDate,
+    ]
+  );
+
+  const overview = useMemo(
+    () =>
+      calculatePeriodFinancialOverview({
+        availableFunds: periodSummary.availableWithCarryForward,
+        familySummary,
+        transactions: data.transactions,
+        periodStart: period.periodStart,
+        periodEnd: period.periodEnd,
+        trackingStartDate: data.settings.trackingStartDate,
+      }),
+    [
+      periodSummary.availableWithCarryForward,
+      familySummary,
+      data.transactions,
+      period.periodStart,
+      period.periodEnd,
+      data.settings.trackingStartDate,
+    ]
+  );
+
+  const recentTransactions = useMemo(
+    () =>
+      [...data.transactions]
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 5),
+    [data.transactions]
   );
 
   const activeBudget = useMemo(
@@ -222,61 +305,118 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        {/* 6 Core Metric Cards using Ant Design Card + Statistic */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        {/* 7 Primary Financial Summary Cards (Section 5) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Card size="small">
             <Statistic
-              title="Total Balance"
-              value={formatINR(balances.totalBalance)}
-              styles={{
-                content: {
-                  color: balances.totalBalance < 0 ? '#dc2626' : '#0f172a',
-                  fontWeight: 700,
-                },
-              }}
-            />
-          </Card>
-          <Card size="small">
-            <Statistic
-              title="Spendable Balance"
-              value={formatINR(balances.spendableBalance)}
-              styles={{
-                content: {
-                  color: balances.spendableBalance < 0 ? '#dc2626' : '#059669',
-                  fontWeight: 700,
-                },
-              }}
-            />
-          </Card>
-          <Card size="small">
-            <Statistic
-              title="Savings"
-              value={formatINR(balances.savingsBalance)}
-              styles={{ content: { color: '#1d4ed8', fontWeight: 700 } }}
-            />
-          </Card>
-          <Card size="small">
-            <Statistic
-              title="Total Income"
-              value={formatINR(balances.totalIncome)}
+              title="Monthly Income"
+              value={formatINR(periodSummary.income)}
               styles={{ content: { color: '#059669', fontWeight: 700 } }}
             />
           </Card>
           <Card size="small">
             <Statistic
-              title="Total Expenses"
-              value={formatINR(balances.totalExpenses)}
+              title="Planned Family Commitment"
+              value={formatINR(overview.plannedFamilyCommitment)}
+              styles={{ content: { fontWeight: 700 } }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Family Amount Paid"
+              value={formatINR(overview.familyPaid)}
+              styles={{ content: { color: '#059669', fontWeight: 700 } }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Remaining Family Commitment"
+              value={formatINR(overview.remainingFamilyCommitment)}
+              styles={{
+                content: {
+                  color: overview.remainingFamilyCommitment > 0 ? '#d97706' : '#059669',
+                  fontWeight: 700,
+                },
+              }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Personal Budget Capacity"
+              value={formatINR(overview.personalBudgetCapacity)}
+              styles={{
+                content: {
+                  color: overview.personalBudgetCapacity < 0 ? '#dc2626' : '#1d4ed8',
+                  fontWeight: 700,
+                },
+              }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Actual Personal Expenses"
+              value={formatINR(overview.personalExpenses)}
               styles={{ content: { color: '#be123c', fontWeight: 700 } }}
             />
           </Card>
           <Card size="small">
             <Statistic
-              title="Allocated Budget"
+              title="Actual Closing Balance"
+              value={formatINR(periodSummary.closingBalance)}
+              styles={{
+                content: {
+                  color: periodSummary.closingBalance < 0 ? '#dc2626' : '#0f172a',
+                  fontWeight: 700,
+                },
+              }}
+            />
+          </Card>
+          <Card size="small">
+            <Statistic
+              title="Allocated Personal Budget"
               value={formatINR(allocatedTotal)}
               styles={{ content: { color: '#0f172a', fontWeight: 700 } }}
             />
           </Card>
         </div>
+
+        {/* Family Commitment Progress */}
+        <Card
+          size="small"
+          title="Family Commitment Progress"
+          extra={
+            <Link href="/family">
+              <Button size="small" type="link">
+                Manage family
+              </Button>
+            </Link>
+          }
+        >
+          <div className="flex flex-wrap justify-between text-xs text-slate-600 mb-1">
+            <span>
+              Paid <strong className="font-mono">{formatINR(overview.familyPaid)}</strong> of{' '}
+              <strong className="font-mono">{formatINR(overview.plannedFamilyCommitment)}</strong>
+            </span>
+            <span>
+              Remaining:{' '}
+              <strong className="font-mono">{formatINR(overview.remainingFamilyCommitment)}</strong>
+            </span>
+          </div>
+          <Progress
+            percent={
+              overview.plannedFamilyCommitment > 0
+                ? Math.min(
+                    100,
+                    Math.round((overview.familyPaid / overview.plannedFamilyCommitment) * 100)
+                  )
+                : overview.familyPaid > 0
+                  ? 100
+                  : 0
+            }
+            strokeColor={overview.remainingFamilyCommitment === 0 ? '#059669' : '#0284c7'}
+            size="small"
+          />
+        </Card>
 
         {/* Alerts */}
         {alerts.length > 0 && (
@@ -376,6 +516,50 @@ export default function DashboardPage() {
             </div>
           </Card>
         )}
+
+        {/* Recent Transactions */}
+        <Card
+          size="small"
+          title="Recent Transactions"
+          extra={
+            <Link href="/transactions">
+              <Button size="small" type="link">
+                View all
+              </Button>
+            </Link>
+          }
+        >
+          {recentTransactions.length === 0 ? (
+            <Typography.Text type="secondary" className="text-xs">
+              No transactions recorded yet.
+            </Typography.Text>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {recentTransactions.map((tx) => {
+                const cat = data.categories.find((c) => c.id === tx.categoryId);
+                return (
+                  <div key={tx.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <Tag
+                        color={
+                          tx.type === 'income' ? 'green' : tx.type === 'expense' ? 'red' : 'blue'
+                        }
+                      >
+                        {tx.type}
+                      </Tag>
+                      <span className="font-medium">{tx.description || cat?.name || tx.type}</span>
+                      <span className="ml-2 text-slate-400 font-mono">{tx.date}</span>
+                    </div>
+                    <span className="font-mono font-semibold flex-shrink-0">
+                      {tx.type === 'income' || tx.type === 'transferIn' ? '+' : '-'}
+                      {formatINR(tx.amount)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
 
         {/* History Links */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

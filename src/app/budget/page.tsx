@@ -30,6 +30,7 @@ import {
   validateBudgetTotal,
 } from '@/lib/engine/budget';
 import { buildWeeklyWidgetItems } from '@/lib/engine/dashboard';
+import { calculateFamilySummary } from '@/lib/engine/family';
 import { summarizeBudgetPeriod } from '@/lib/engine/periods';
 import { formatINR, paiseToRupees, rupeesToPaise } from '@/lib/money';
 import { useLedgerStore } from '@/store/ledgerStore';
@@ -126,7 +127,10 @@ export default function BudgetPage() {
   const budgetableCategories = useMemo(
     () =>
       data.categories.filter(
-        (c) => c.isActive && (c.type === 'expense' || c.type === 'savings')
+        (c) =>
+          c.isActive &&
+          c.id !== 'cat-family' &&
+          (c.type === 'expense' || c.type === 'savings')
       ),
     [data.categories]
   );
@@ -167,8 +171,40 @@ export default function BudgetPage() {
     ]
   );
 
+  const currentCommitment = useMemo(
+    () =>
+      data.familyCommitments.find(
+        (c) => c.periodStart === period.periodStart && c.periodEnd === period.periodEnd
+      ),
+    [data.familyCommitments, period.periodStart, period.periodEnd]
+  );
+
+  const familySummary = useMemo(
+    () =>
+      calculateFamilySummary(
+        currentCommitment,
+        data.familyPayments,
+        data.transactions,
+        period.periodStart,
+        period.periodEnd,
+        data.settings.trackingStartDate
+      ),
+    [
+      currentCommitment,
+      data.familyPayments,
+      data.transactions,
+      period.periodStart,
+      period.periodEnd,
+      data.settings.trackingStartDate,
+    ]
+  );
+
   const effectiveSalary = periodSummary.effectiveSalary;
-  const availableFunds = periodSummary.availableWithCarryForward;
+  const personalBudgetCapacity = Math.max(
+    0,
+    periodSummary.availableWithCarryForward - familySummary.plannedAmount
+  );
+  const availableFunds = personalBudgetCapacity;
 
   const [method, setMethod] = useState<BudgetMethod>(existingBudget?.method ?? 'percentage');
   const [rows, setRows] = useState<DraftRow[]>(() =>
@@ -186,7 +222,7 @@ export default function BudgetPage() {
     const budgetId = existingBudget?.id ?? 'preview';
     if (method === 'percentage') {
       const paiseMap = allocateByPercentage(
-        effectiveSalary,
+        personalBudgetCapacity,
         rows.map((r) => ({ categoryId: r.categoryId, percent: r.percent, priority: r.priority }))
       );
       return rows.map((r) => ({
@@ -204,8 +240,8 @@ export default function BudgetPage() {
     return rows.map((r) => {
       const amount = Math.max(0, rupeesToPaise(r.amountRupees || 0));
       const percent =
-        effectiveSalary > 0
-          ? Math.round((amount / effectiveSalary) * 1000) / 10
+        personalBudgetCapacity > 0
+          ? Math.round((amount / personalBudgetCapacity) * 1000) / 10
           : 0;
       return {
         budgetId,
@@ -218,7 +254,7 @@ export default function BudgetPage() {
         weekly: r.weekly,
       };
     });
-  }, [existingBudget?.id, method, rows, effectiveSalary]);
+  }, [existingBudget?.id, method, rows, personalBudgetCapacity]);
 
   const budgetValidation = useMemo(
     () => validateBudgetTotal(computedAllocations, availableFunds),
@@ -290,7 +326,7 @@ export default function BudgetPage() {
     setRows(
       buildRowsFromTemplate(
         data.settings.defaultTemplate,
-        effectiveSalary,
+        personalBudgetCapacity,
         budgetableCategories
       )
     );
@@ -464,9 +500,9 @@ export default function BudgetPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <Card size="small">
             <Statistic
-              title="Available Funds"
+              title="Personal Budget Capacity"
               value={formatINR(availableFunds)}
-              styles={{ content: { fontWeight: 700 } }}
+              styles={{ content: { color: '#1d4ed8', fontWeight: 700 } }}
             />
           </Card>
           <Card size="small">

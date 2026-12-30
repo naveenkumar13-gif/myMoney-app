@@ -1,14 +1,30 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import dayjs from 'dayjs';
 import {
-  AlertCircle,
-  CheckCircle2,
-  Download,
-  Pencil,
-  Plus,
+  Alert,
+  App as AntdApp,
+  Button,
+  Card,
+  DatePicker,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Switch,
+  Tag,
+  Typography,
   Upload,
-} from 'lucide-react';
+} from 'antd';
+import {
+  DownloadOutlined,
+  EditOutlined,
+  PlusOutlined,
+  SaveOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import { AppShell } from '@/components/AppShell';
 import { formatINR, paiseToRupees, parseRupeesInput } from '@/lib/money';
 import { exportBackupJson, parseAndValidateBackup } from '@/lib/storage/backup';
@@ -16,6 +32,7 @@ import { useLedgerStore } from '@/store/ledgerStore';
 import type { Account, AccountType, CategoryType, LedgerData } from '@/types/models';
 
 export default function SettingsPage() {
+  const { message } = AntdApp.useApp();
   const data = useLedgerStore((s) => s.data);
   const updateTrackingStartDate = useLedgerStore((s) => s.updateTrackingStartDate);
   const markBackupExported = useLedgerStore((s) => s.markBackupExported);
@@ -27,14 +44,10 @@ export default function SettingsPage() {
   const importBackupData = useLedgerStore((s) => s.importBackupData);
 
   const [trackingDateInput, setTrackingDateInput] = useState(data.settings.trackingStartDate);
-  const [trackingSaved, setTrackingSaved] = useState(false);
-
   const [salaryInput, setSalaryInput] = useState(String(paiseToRupees(data.settings.salaryAmount)));
-  const [salaryDayInput, setSalaryDayInput] = useState(String(data.settings.salaryDay));
+  const [salaryDayInput, setSalaryDayInput] = useState<number>(data.settings.salaryDay);
   const [salaryError, setSalaryError] = useState<string | null>(null);
-  const [salarySaved, setSalarySaved] = useState(false);
 
-  // Account edit / add state
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const [editAccName, setEditAccName] = useState('');
   const [editAccType, setEditAccType] = useState<AccountType>('spending');
@@ -45,20 +58,34 @@ export default function SettingsPage() {
   const [newAccType, setNewAccType] = useState<AccountType>('spending');
   const [newAccBalance, setNewAccBalance] = useState('0');
 
-  // Category add state
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<CategoryType>('expense');
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
-  // Backup import state
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingImport, setPendingImport] = useState<{
     data: LedgerData;
     exportedAt?: string;
     fileName: string;
   } | null>(null);
   const [importErrors, setImportErrors] = useState<string[] | null>(null);
-  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+
+  function handleSaveTrackingDate() {
+    if (updateTrackingStartDate(trackingDateInput)) {
+      message.success('Tracking start date saved.');
+    }
+  }
+
+  function handleSaveSalarySettings() {
+    setSalaryError(null);
+    const parsedSalary = parseRupeesInput(salaryInput);
+    if (!parsedSalary.ok || parsedSalary.paise < 0) {
+      setSalaryError(parsedSalary.ok ? 'Salary cannot be negative.' : parsedSalary.error);
+      return;
+    }
+    if (updateSalarySettings({ salaryAmount: parsedSalary.paise, salaryDay: salaryDayInput })) {
+      message.success('Salary settings saved.');
+    }
+  }
 
   function startEditAccount(acc: Account) {
     setEditingAccountId(acc.id);
@@ -68,8 +95,7 @@ export default function SettingsPage() {
     setAccountError(null);
   }
 
-  function handleSaveAccount(e: React.FormEvent) {
-    e.preventDefault();
+  function handleSaveAccount() {
     if (!editingAccountId) return;
     const parsed = parseRupeesInput(editAccBalance);
     if (!parsed.ok) {
@@ -80,19 +106,20 @@ export default function SettingsPage() {
       setAccountError('Account name is required.');
       return;
     }
-    const ok = updateAccount(editingAccountId, {
-      name: editAccName,
-      type: editAccType,
-      openingBalance: parsed.paise,
-    });
-    if (ok) {
+    if (
+      updateAccount(editingAccountId, {
+        name: editAccName,
+        type: editAccType,
+        openingBalance: parsed.paise,
+      })
+    ) {
       setEditingAccountId(null);
       setAccountError(null);
+      message.success('Account updated.');
     }
   }
 
-  function handleAddAccount(e: React.FormEvent) {
-    e.preventDefault();
+  function handleAddAccount() {
     setAccountError(null);
     if (!newAccName.trim()) {
       setAccountError('Account name is required.');
@@ -103,16 +130,15 @@ export default function SettingsPage() {
       setAccountError(parsed.error);
       return;
     }
-    const ok = addAccount(newAccName, newAccType, parsed.paise);
-    if (ok) {
+    if (addAccount(newAccName, newAccType, parsed.paise)) {
       setNewAccName('');
       setNewAccType('spending');
       setNewAccBalance('0');
+      message.success('Account added.');
     }
   }
 
-  function handleAddCategory(e: React.FormEvent) {
-    e.preventDefault();
+  function handleAddCategory() {
     setCategoryError(null);
     const trimmed = newCatName.trim();
     if (!trimmed) {
@@ -126,9 +152,9 @@ export default function SettingsPage() {
       setCategoryError('A category with this name and type already exists.');
       return;
     }
-    const ok = addCategory(trimmed, newCatType);
-    if (ok) {
+    if (addCategory(trimmed, newCatType)) {
       setNewCatName('');
+      message.success('Category added.');
     }
   }
 
@@ -143,16 +169,12 @@ export default function SettingsPage() {
     a.click();
     URL.revokeObjectURL(url);
     markBackupExported();
+    message.success('Backup JSON exported.');
   }
 
-  async function handleSelectBackupFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileBeforeUpload(file: File) {
     setImportErrors(null);
-    setImportSuccess(null);
     setPendingImport(null);
-
-    const file = e.target.files?.[0];
-    if (!file) return;
-
     try {
       const text = await file.text();
       const result = parseAndValidateBackup(text);
@@ -167,439 +189,290 @@ export default function SettingsPage() {
       }
     } catch {
       setImportErrors(['Could not read the selected file.']);
-    } finally {
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
     }
+    return false;
   }
 
   function handleConfirmImport() {
     if (!pendingImport) return;
-    const ok = importBackupData(pendingImport.data);
-    if (ok) {
-      setImportSuccess(`Restored backup from "${pendingImport.fileName}".`);
+    if (importBackupData(pendingImport.data)) {
+      message.success(`Restored backup from "${pendingImport.fileName}".`);
       setPendingImport(null);
-    }
-  }
-
-  function handleSaveTrackingDate(e: React.FormEvent) {
-    e.preventDefault();
-    if (updateTrackingStartDate(trackingDateInput)) {
-      setTrackingSaved(true);
-      setTimeout(() => setTrackingSaved(false), 2500);
-    }
-  }
-
-  function handleSaveSalarySettings(e: React.FormEvent) {
-    e.preventDefault();
-    setSalaryError(null);
-    const parsedSalary = parseRupeesInput(salaryInput);
-    if (!parsedSalary.ok || parsedSalary.paise < 0) {
-      setSalaryError(parsedSalary.ok ? 'Salary cannot be negative.' : parsedSalary.error);
-      return;
-    }
-    const day = Number(salaryDayInput);
-    if (!Number.isInteger(day) || day < 1 || day > 31) {
-      setSalaryError('Salary day must be between 1 and 31.');
-      return;
-    }
-    if (updateSalarySettings({ salaryAmount: parsedSalary.paise, salaryDay: day })) {
-      setSalarySaved(true);
-      setTimeout(() => setSalarySaved(false), 2500);
     }
   }
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="space-y-6">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Settings & Backup</h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Manage tracking start date, accounts, opening balances, categories, and JSON backups.
-          </p>
+          <Typography.Title level={3} className="!mb-0">
+            Settings & Backup
+          </Typography.Title>
+          <Typography.Text type="secondary" className="text-sm">
+            Manage tracking start date, salary cycle, accounts, categories, and JSON backups.
+          </Typography.Text>
         </div>
 
-        {/* Tracking Start Date */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">Tracking Start Date</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Opening balances reflect your money on this date. Transactions dated before it will show a warning.
-            </p>
-          </div>
-          <form onSubmit={handleSaveTrackingDate} className="flex flex-wrap items-end gap-3">
+        <Card size="small" title="Tracking Start Date">
+          <div className="flex flex-wrap items-end gap-3">
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Start Date</label>
-              <input
-                type="date"
-                value={trackingDateInput}
-                onChange={(e) => setTrackingDateInput(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              <Typography.Text type="secondary" className="text-xs block mb-1">
+                Start Date
+              </Typography.Text>
+              <DatePicker
+                size="large"
+                allowClear={false}
+                value={trackingDateInput ? dayjs(trackingDateInput) : null}
+                onChange={(d) => setTrackingDateInput(d ? d.format('YYYY-MM-DD') : '')}
               />
             </div>
-            <button
-              type="submit"
-              className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+            <Button
+              type="primary"
+              size="large"
+              icon={<SaveOutlined />}
+              onClick={handleSaveTrackingDate}
+              className="!min-h-[44px]"
             >
               Save Date
-            </button>
-            {trackingSaved && (
-              <span className="text-xs font-medium text-emerald-700">Saved!</span>
-            )}
-          </form>
-        </section>
-
-        {/* Salary & Budget Cycle */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">Salary & Budget Cycle</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Each budget month runs from your salary day to the day before the next salary day.
-            </p>
+            </Button>
           </div>
-          {salaryError && (
-            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {salaryError}
-            </div>
-          )}
-          <form onSubmit={handleSaveSalarySettings} className="flex flex-wrap items-end gap-3">
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Monthly Salary (₹)</label>
-              <input
-                type="text"
-                value={salaryInput}
-                onChange={(e) => setSalaryInput(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Salary Day (1–31)</label>
-              <input
-                type="number"
-                min={1}
-                max={31}
-                value={salaryDayInput}
-                onChange={(e) => setSalaryDayInput(e.target.value)}
-                className="w-28 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
-              />
-            </div>
-            <button
-              type="submit"
-              className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
-            >
-              Save Salary Settings
-            </button>
-            {salarySaved && (
-              <span className="text-xs font-medium text-emerald-700">Saved!</span>
-            )}
-          </form>
-        </section>
+        </Card>
 
-        {/* Accounts & Opening Balances */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">Accounts & Opening Balances</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Spending accounts contribute to spendable balance; transfers into savings accounts count toward Savings.
-            </p>
-          </div>
-
-          {accountError && (
-            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {accountError}
+        <Card size="small" title="Salary & Budget Cycle">
+          {salaryError && <Alert type="error" showIcon title={salaryError} className="mb-3" />}
+          <Form layout="vertical" onFinish={handleSaveSalarySettings}>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <Form.Item label="Monthly Salary (₹)" className="!mb-0">
+                <Input
+                  size="large"
+                  inputMode="decimal"
+                  value={salaryInput}
+                  onChange={(e) => setSalaryInput(e.target.value)}
+                  className="font-mono"
+                />
+              </Form.Item>
+              <Form.Item label="Salary Day (1–31)" className="!mb-0">
+                <InputNumber
+                  size="large"
+                  min={1}
+                  max={31}
+                  value={salaryDayInput}
+                  onChange={(v) => setSalaryDayInput(Number(v ?? 1))}
+                  className="w-full font-mono"
+                />
+              </Form.Item>
+              <Button
+                type="primary"
+                htmlType="submit"
+                size="large"
+                icon={<SaveOutlined />}
+                className="!min-h-[44px]"
+              >
+                Save Salary Settings
+              </Button>
             </div>
-          )}
+          </Form>
+        </Card>
 
-          <div className="divide-y divide-slate-100">
+        <Card size="small" title="Accounts & Opening Balances">
+          {accountError && <Alert type="error" showIcon title={accountError} className="mb-3" />}
+          <div className="divide-y divide-slate-100 mb-4">
             {data.accounts.map((acc) =>
               editingAccountId === acc.id ? (
-                <form
-                  key={acc.id}
-                  onSubmit={handleSaveAccount}
-                  className="py-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end"
-                >
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Name</label>
-                    <input
-                      type="text"
-                      value={editAccName}
-                      onChange={(e) => setEditAccName(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Type</label>
-                    <select
-                      value={editAccType}
-                      onChange={(e) => setEditAccType(e.target.value as AccountType)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-                    >
-                      <option value="spending">spending</option>
-                      <option value="savings">savings</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-500 mb-1">Opening Balance (₹)</label>
-                    <input
-                      type="text"
-                      value={editAccBalance}
-                      onChange={(e) => setEditAccBalance(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
-                    />
-                  </div>
+                <div key={acc.id} className="py-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                  <Input
+                    size="large"
+                    value={editAccName}
+                    onChange={(e) => setEditAccName(e.target.value)}
+                  />
+                  <Select
+                    size="large"
+                    value={editAccType}
+                    onChange={setEditAccType}
+                    options={[
+                      { label: 'spending', value: 'spending' },
+                      { label: 'savings', value: 'savings' },
+                    ]}
+                  />
+                  <Input
+                    size="large"
+                    inputMode="decimal"
+                    value={editAccBalance}
+                    onChange={(e) => setEditAccBalance(e.target.value)}
+                    className="font-mono"
+                  />
                   <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
-                    >
+                    <Button type="primary" size="large" onClick={handleSaveAccount}>
                       Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingAccountId(null)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-slate-50"
-                    >
+                    </Button>
+                    <Button size="large" onClick={() => setEditingAccountId(null)}>
                       Cancel
-                    </button>
+                    </Button>
                   </div>
-                </form>
+                </div>
               ) : (
-                <div key={acc.id} className="py-3 flex items-center justify-between gap-4">
+                <div key={acc.id} className="py-3 flex items-center justify-between gap-3">
                   <div>
-                    <span className="font-medium text-sm text-slate-900">{acc.name}</span>
-                    <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                      {acc.type}
-                    </span>
+                    <Typography.Text strong>{acc.name}</Typography.Text>
+                    <Tag className="ml-2">{acc.type}</Tag>
                   </div>
-                  <div className="flex items-center gap-4">
-                    <span className="font-mono text-sm font-medium text-slate-900">
-                      {formatINR(acc.openingBalance)}
-                    </span>
-                    <button
-                      type="button"
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono font-semibold">{formatINR(acc.openingBalance)}</span>
+                    <Button
+                      size="small"
+                      icon={<EditOutlined />}
                       onClick={() => startEditAccount(acc)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
                       Edit
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )
             )}
           </div>
 
-          <form
-            onSubmit={handleAddAccount}
-            className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end"
-          >
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">New Account Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Cash"
-                value={newAccName}
-                onChange={(e) => setNewAccName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Type</label>
-              <select
-                value={newAccType}
-                onChange={(e) => setNewAccType(e.target.value as AccountType)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-              >
-                <option value="spending">spending</option>
-                <option value="savings">savings</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Opening Balance (₹)</label>
-              <input
-                type="text"
-                value={newAccBalance}
-                onChange={(e) => setNewAccBalance(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono"
-              />
-            </div>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end pt-3 border-t border-slate-100">
+            <Input
+              size="large"
+              placeholder="New account name"
+              value={newAccName}
+              onChange={(e) => setNewAccName(e.target.value)}
+            />
+            <Select
+              size="large"
+              value={newAccType}
+              onChange={setNewAccType}
+              options={[
+                { label: 'spending', value: 'spending' },
+                { label: 'savings', value: 'savings' },
+              ]}
+            />
+            <Input
+              size="large"
+              inputMode="decimal"
+              placeholder="Opening (₹)"
+              value={newAccBalance}
+              onChange={(e) => setNewAccBalance(e.target.value)}
+              className="font-mono"
+            />
+            <Button
+              type="primary"
+              size="large"
+              icon={<PlusOutlined />}
+              onClick={handleAddAccount}
+              className="!min-h-[44px]"
             >
-              <Plus className="h-4 w-4" />
               Add Account
-            </button>
-          </form>
-        </section>
-
-        {/* Categories */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">Categories</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Default and custom categories for expenses, savings, and income.
-            </p>
+            </Button>
           </div>
+        </Card>
 
-          {categoryError && (
-            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {categoryError}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        <Card size="small" title="Categories">
+          {categoryError && <Alert type="error" showIcon title={categoryError} className="mb-3" />}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mb-4">
             {data.categories.map((cat) => (
               <div
                 key={cat.id}
-                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${
-                  cat.isActive
-                    ? 'border-slate-200 bg-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-400'
-                }`}
+                className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2"
               >
                 <div className="min-w-0">
-                  <span className="font-medium truncate block">{cat.name}</span>
-                  <span className="text-xs text-slate-500">
-                    {cat.type}
-                    {cat.isDefault ? ' · default' : ' · custom'}
-                  </span>
+                  <Typography.Text strong className="block truncate">
+                    {cat.name}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" className="text-xs">
+                    {cat.type} {cat.isDefault ? '· default' : '· custom'}
+                  </Typography.Text>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => toggleCategoryActive(cat.id)}
-                  className="text-xs font-medium px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
-                >
-                  {cat.isActive ? 'Disable' : 'Enable'}
-                </button>
+                <Switch
+                  size="small"
+                  checked={cat.isActive}
+                  onChange={() => toggleCategoryActive(cat.id)}
+                />
               </div>
             ))}
           </div>
 
-          <form
-            onSubmit={handleAddCategory}
-            className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end"
-          >
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Custom Category Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Subscriptions"
-                value={newCatName}
-                onChange={(e) => setNewCatName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Type</label>
-              <select
-                value={newCatType}
-                onChange={(e) => setNewCatType(e.target.value as CategoryType)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-              >
-                <option value="expense">expense</option>
-                <option value="income">income</option>
-                <option value="savings">savings</option>
-              </select>
-            </div>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end pt-3 border-t border-slate-100">
+            <Input
+              size="large"
+              placeholder="Custom category name"
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+            />
+            <Select
+              size="large"
+              value={newCatType}
+              onChange={setNewCatType}
+              options={[
+                { label: 'expense', value: 'expense' },
+                { label: 'income', value: 'income' },
+                { label: 'savings', value: 'savings' },
+              ]}
+            />
+            <Button
+              type="primary"
+              size="large"
+              icon={<PlusOutlined />}
+              onClick={handleAddCategory}
+              className="!min-h-[44px]"
             >
-              <Plus className="h-4 w-4" />
               Add Category
-            </button>
-          </form>
-        </section>
-
-        {/* JSON Backup Export & Import */}
-        <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">JSON Backup Export & Import</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              All data is stored in browser localStorage. Backups are validated before replacing your current data.
-            </p>
+            </Button>
           </div>
+        </Card>
 
+        <Card size="small" title="JSON Backup Export & Import">
           <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
+            <Button
+              type="primary"
+              size="large"
+              icon={<DownloadOutlined />}
               onClick={handleExportBackup}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
+              className="!min-h-[44px]"
             >
-              <Download className="h-4 w-4" />
               Export JSON Backup
-            </button>
-
-            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-medium hover:bg-slate-50 cursor-pointer">
-              <Upload className="h-4 w-4" />
-              <span>Import JSON Backup</span>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleSelectBackupFile}
-                className="hidden"
-              />
-            </label>
+            </Button>
+            <Upload
+              accept="application/json,.json"
+              showUploadList={false}
+              beforeUpload={handleFileBeforeUpload}
+            >
+              <Button size="large" icon={<UploadOutlined />} className="!min-h-[44px]">
+                Import JSON Backup
+              </Button>
+            </Upload>
           </div>
 
           {importErrors && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 space-y-1">
-              <div className="flex items-center gap-2 font-semibold">
-                <AlertCircle className="h-4 w-4 text-red-600" />
-                <span>Backup validation failed — existing data was not changed</span>
-              </div>
-              <ul className="list-disc pl-5 text-xs space-y-0.5">
-                {importErrors.slice(0, 5).map((err, i) => (
-                  <li key={i}>{err}</li>
-                ))}
-              </ul>
-            </div>
+            <Alert
+              type="error"
+              showIcon
+              className="mt-4"
+              title="Backup validation failed — existing data was not changed"
+              description={importErrors.slice(0, 5).join(' ')}
+            />
           )}
 
-          {pendingImport && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-3">
-              <p className="font-semibold">
-                Confirm Restore from &ldquo;{pendingImport.fileName}&rdquo;
-              </p>
-              <p className="text-xs text-amber-900">
-                Schema v{pendingImport.data.schemaVersion}
-                {pendingImport.exportedAt ? ` · Exported ${pendingImport.exportedAt}` : ''} ·{' '}
+          <Modal
+            title={`Confirm Restore from "${pendingImport?.fileName ?? ''}"`}
+            open={Boolean(pendingImport)}
+            onOk={handleConfirmImport}
+            onCancel={() => setPendingImport(null)}
+            okText="Confirm Replace Data"
+            okButtonProps={{ danger: true }}
+          >
+            {pendingImport && (
+              <p className="text-sm text-slate-700">
+                Schema v{pendingImport.data.schemaVersion} ·{' '}
                 {pendingImport.data.accounts.length} accounts ·{' '}
-                {pendingImport.data.categories.length} categories ·{' '}
                 {pendingImport.data.transactions.length} transactions ·{' '}
-                {pendingImport.data.budgets.length} budgets.
+                {pendingImport.data.familyCommitments.length} family commitments.
                 <br />
                 Replacing your current data cannot be undone unless you have exported a backup.
               </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleConfirmImport}
-                  className="px-3 py-1.5 rounded-lg bg-amber-700 text-white text-sm font-medium hover:bg-amber-800"
-                >
-                  Confirm Replace Data
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPendingImport(null)}
-                  className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-sm text-amber-900 hover:bg-amber-100"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {importSuccess && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <span>{importSuccess}</span>
-            </div>
-          )}
-        </section>
+            )}
+          </Modal>
+        </Card>
       </div>
     </AppShell>
   );

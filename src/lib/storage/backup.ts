@@ -180,23 +180,35 @@ export function validateLedgerData(
 }
 
 export function migrateLedgerData(data: LedgerData): LedgerData {
-  if (data.schemaVersion === 1) {
+  let next: LedgerData = data;
+
+  if (next.schemaVersion === 1) {
     const trackingStartDate =
-      typeof data.settings.trackingStartDate === 'string' &&
-      ISO_DATE_RE.test(data.settings.trackingStartDate)
-        ? data.settings.trackingStartDate
+      typeof next.settings.trackingStartDate === 'string' &&
+      ISO_DATE_RE.test(next.settings.trackingStartDate)
+        ? next.settings.trackingStartDate
         : getTodayIsoDate();
 
-    return {
-      ...data,
-      schemaVersion: SCHEMA_VERSION,
+    next = {
+      ...next,
+      schemaVersion: 2,
       settings: {
-        ...data.settings,
+        ...next.settings,
         trackingStartDate,
       },
     };
   }
-  return data;
+
+  if (next.schemaVersion === 2) {
+    next = {
+      ...next,
+      schemaVersion: SCHEMA_VERSION,
+      familyCommitments: Array.isArray(next.familyCommitments) ? next.familyCommitments : [],
+      familyPayments: Array.isArray(next.familyPayments) ? next.familyPayments : [],
+    };
+  }
+
+  return next;
 }
 
 export function exportBackupJson(data: LedgerData, now = new Date()): string {

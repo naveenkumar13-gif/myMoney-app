@@ -48,12 +48,12 @@ describe('backup export, import, and validation', () => {
     }
   });
 
-  it('migrates v1 data safely to v2 with trackingStartDate', () => {
-    const v2 = createInitialLedgerData();
-    const { trackingStartDate: _omit, ...v1Settings } = v2.settings;
+  it('migrates v1 data safely to v3 with trackingStartDate and family collections', () => {
+    const v3 = createInitialLedgerData();
+    const { trackingStartDate: _omit, ...v1Settings } = v3.settings;
     void _omit;
     const v1Payload = {
-      ...v2,
+      ...v3,
       schemaVersion: 1,
       settings: v1Settings,
     };
@@ -61,8 +61,10 @@ describe('backup export, import, and validation', () => {
     const result = validateLedgerData(v1Payload);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.data.schemaVersion).toBe(2);
+      expect(result.data.schemaVersion).toBe(3);
       expect(result.data.settings.trackingStartDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(result.data.familyCommitments).toEqual([]);
+      expect(result.data.familyPayments).toEqual([]);
     }
   });
 });

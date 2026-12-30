@@ -1,8 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import { CalendarRange } from 'lucide-react';
+import { Card, Statistic, Tag, Typography } from 'antd';
+import { CalendarOutlined } from '@ant-design/icons';
 import { AppShell } from '@/components/AppShell';
+import { calculateFamilySummary } from '@/lib/engine/family';
 import { listBudgetPeriods, summarizeBudgetPeriod } from '@/lib/engine/periods';
 import { formatINR } from '@/lib/money';
 import { useLedgerStore } from '@/store/ledgerStore';
@@ -20,16 +22,28 @@ export default function MonthsPage() {
     }
     const periods = listBudgetPeriods(start, maxDate, data.settings.salaryDay);
     return periods
-      .map((p) =>
-        summarizeBudgetPeriod(
+      .map((p) => {
+        const s = summarizeBudgetPeriod(
           p.periodStart,
           p.periodEnd,
           data.accounts,
           data.transactions,
           data.settings.salaryAmount,
           data.settings.trackingStartDate
-        )
-      )
+        );
+        const commitment = data.familyCommitments.find(
+          (c) => c.periodStart === p.periodStart && c.periodEnd === p.periodEnd
+        );
+        const family = calculateFamilySummary(
+          commitment,
+          data.familyPayments,
+          data.transactions,
+          p.periodStart,
+          p.periodEnd,
+          data.settings.trackingStartDate
+        );
+        return { summary: s, family };
+      })
       .reverse();
   }, [
     data.settings.trackingStartDate,
@@ -37,81 +51,86 @@ export default function MonthsPage() {
     data.settings.salaryAmount,
     data.accounts,
     data.transactions,
+    data.familyCommitments,
+    data.familyPayments,
   ]);
 
   return (
     <AppShell>
       <div className="space-y-6">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Months & Carry-Forward</h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Each period&apos;s closing balance carries forward as the next period&apos;s opening balance, computed directly from transactions.
-          </p>
+          <Typography.Title level={3} className="!mb-0">
+            Monthly History
+          </Typography.Title>
+          <Typography.Text type="secondary" className="text-sm">
+            Closing balances carry forward automatically from actual transactions.
+          </Typography.Text>
         </div>
 
         <div className="space-y-4">
-          {summaries.map((s) => (
-            <section
+          {summaries.map(({ summary: s, family }) => (
+            <Card
               key={`${s.periodStart}-${s.periodEnd}`}
-              className="bg-white rounded-xl border border-slate-200 p-5 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CalendarRange className="h-5 w-5 text-emerald-600" />
-                  <h3 className="font-semibold text-slate-900 font-mono text-sm">
-                    {s.periodStart} → {s.periodEnd}
-                  </h3>
-                </div>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                  {s.hasReceivedSalary
-                    ? `Salary received: ${formatINR(s.actualSalaryReceived)}`
-                    : `Planned salary: ${formatINR(s.effectiveSalary)}`}
+              size="small"
+              title={
+                <span className="font-mono text-sm flex items-center gap-2">
+                  <CalendarOutlined className="text-emerald-600" />
+                  {s.periodStart} → {s.periodEnd}
                 </span>
+              }
+              extra={
+                <Tag color={s.hasReceivedSalary ? 'green' : 'default'}>
+                  {s.hasReceivedSalary
+                    ? `Salary: ${formatINR(s.actualSalaryReceived)}`
+                    : `Planned: ${formatINR(s.effectiveSalary)}`}
+                </Tag>
+              }
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <Statistic
+                  title="Opening"
+                  value={formatINR(s.openingBalance)}
+                  styles={{ content: { fontSize: 16, fontWeight: 600 } }}
+                />
+                <Statistic
+                  title="Income"
+                  value={formatINR(s.income)}
+                  styles={{ content: { fontSize: 16, color: '#059669', fontWeight: 600 } }}
+                />
+                <Statistic
+                  title="Expenses"
+                  value={formatINR(s.expenses)}
+                  styles={{ content: { fontSize: 16, color: '#be123c', fontWeight: 600 } }}
+                />
+                <Statistic
+                  title="Family Paid"
+                  value={formatINR(family.paidAmount)}
+                  styles={{ content: { fontSize: 16, color: '#1d4ed8', fontWeight: 600 } }}
+                />
+                <Statistic
+                  title="Unpaid Family"
+                  value={formatINR(family.remainingCommitment)}
+                  styles={{
+                    content: {
+                      fontSize: 16,
+                      color: family.remainingCommitment > 0 ? '#d97706' : '#059669',
+                      fontWeight: 600,
+                    },
+                  }}
+                />
+                <Statistic
+                  title="Closing"
+                  value={formatINR(s.closingBalance)}
+                  styles={{
+                    content: {
+                      fontSize: 16,
+                      color: s.closingBalance < 0 ? '#dc2626' : '#0f172a',
+                      fontWeight: 700,
+                    },
+                  }}
+                />
               </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-slate-500">Opening Balance</div>
-                  <div className="font-mono font-semibold text-sm mt-0.5 text-slate-900">
-                    {formatINR(s.openingBalance)}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-slate-500">Income</div>
-                  <div className="font-mono font-semibold text-sm mt-0.5 text-emerald-700">
-                    {formatINR(s.income)}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-slate-500">Expenses</div>
-                  <div className="font-mono font-semibold text-sm mt-0.5 text-rose-700">
-                    {formatINR(s.expenses)}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-slate-500">To Savings</div>
-                  <div className="font-mono font-semibold text-sm mt-0.5 text-blue-700">
-                    {formatINR(s.savingsTransfersIn)}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-slate-500">Closing Balance</div>
-                  <div
-                    className={`font-mono font-semibold text-sm mt-0.5 ${
-                      s.closingBalance < 0 ? 'text-red-600' : 'text-slate-900'
-                    }`}
-                  >
-                    {formatINR(s.closingBalance)}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-emerald-50 p-3">
-                  <div className="text-emerald-800">Available (Spendable)</div>
-                  <div className="font-mono font-semibold text-sm mt-0.5 text-emerald-900">
-                    {formatINR(s.availableWithCarryForward)}
-                  </div>
-                </div>
-              </div>
-            </section>
+            </Card>
           ))}
         </div>
       </div>
