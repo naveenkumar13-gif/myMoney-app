@@ -38,6 +38,9 @@ import { useLedgerStore } from '@/store/ledgerStore';
 
 const { Sider, Content, Header } = Layout;
 
+// Persists across client-side route transitions/re-renders, resets on full browser reload.
+let backupReminderDismissedInMemory = false;
+
 const DESKTOP_NAV_ITEMS = [
   { key: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
   { key: '/income', label: 'Monthly Income', icon: <BankOutlined /> },
@@ -69,7 +72,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const lastBackupExportAt = data.settings.lastBackupExportAt;
 
   const [nowMs, setNowMs] = useState<number | null>(null);
-  const [reminderDismissed, setReminderDismissed] = useState(false);
+  const [reminderDismissed, setReminderDismissed] = useState(
+    () => backupReminderDismissedInMemory
+  );
+  const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAmount, setQuickAmount] = useState('');
@@ -85,6 +91,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const timer = setTimeout(() => setNowMs(Date.now()), 0);
     return () => clearTimeout(timer);
   }, [hydrate]);
+
+  const isNavigating = navigatingTo !== null && navigatingTo !== pathname;
+
+  function handleNavigate(targetPath: string) {
+    if (targetPath !== pathname) {
+      setNavigatingTo(targetPath);
+    }
+  }
+
+  function handleDismissReminder() {
+    backupReminderDismissedInMemory = true;
+    setReminderDismissed(true);
+  }
 
   const showBackupReminder =
     isHydrated &&
@@ -135,7 +154,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const desktopMenuItems = DESKTOP_NAV_ITEMS.map((item) => ({
     key: item.key,
     icon: item.icon,
-    label: <Link href={item.key}>{item.label}</Link>,
+    label: (
+      <Link href={item.key} onClick={() => handleNavigate(item.key)}>
+        {item.label}
+      </Link>
+    ),
   }));
 
   const isMoreActive = MORE_NAV_ITEMS.some((m) => m.key === pathname);
@@ -188,7 +211,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Typography.Text>
         </Header>
 
-        <Content className="p-3 sm:p-4 md:p-8 pb-24 md:pb-8 max-w-5xl w-full mx-auto space-y-4 min-w-0">
+        <Content className="p-4 sm:p-6 md:p-8 pb-24 md:pb-10 max-w-5xl w-full mx-auto space-y-6 min-w-0">
           {storageError && (
             <Alert
               type="error"
@@ -205,14 +228,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="warning"
               showIcon
               closable
-              onClose={() => setReminderDismissed(true)}
+              onClose={handleDismissReminder}
               title={
                 lastBackupExportAt
                   ? 'It has been over 7 days since your last JSON backup.'
                   : 'Export a JSON backup — browser data can be cleared at any time.'
               }
               action={
-                <Link href="/settings">
+                <Link href="/settings" onClick={() => handleNavigate('/settings')}>
                   <Button size="small" type="primary">
                     Backup
                   </Button>
@@ -221,9 +244,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
           )}
 
-          {!isHydrated ? (
-            <div className="py-16 flex justify-center">
-              <Spin description="Loading ledger from local storage..." />
+          {!isHydrated || isNavigating ? (
+            <div className="py-20 flex justify-center">
+              <Spin
+                size="large"
+                description={
+                  isNavigating ? 'Loading page...' : 'Loading ledger from local storage...'
+                }
+              />
             </div>
           ) : (
             children
@@ -249,6 +277,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <Link
           href="/"
+          onClick={() => handleNavigate('/')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[11px] gap-0.5 ${
             pathname === '/' ? 'text-emerald-600 font-semibold' : 'text-slate-600'
           }`}
@@ -258,6 +287,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
         <Link
           href="/transactions"
+          onClick={() => handleNavigate('/transactions')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[11px] gap-0.5 ${
             pathname === '/transactions' ? 'text-emerald-600 font-semibold' : 'text-slate-600'
           }`}
@@ -267,6 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
         <Link
           href="/budget"
+          onClick={() => handleNavigate('/budget')}
           className={`flex flex-col items-center justify-center min-h-[44px] text-[11px] gap-0.5 ${
             pathname === '/budget' ? 'text-emerald-600 font-semibold' : 'text-slate-600'
           }`}
@@ -297,7 +328,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className="grid grid-cols-1 gap-2">
           {MORE_NAV_ITEMS.map((item) => (
-            <Link key={item.key} href={item.key} onClick={() => setMoreOpen(false)}>
+            <Link
+              key={item.key}
+              href={item.key}
+              onClick={() => {
+                setMoreOpen(false);
+                handleNavigate(item.key);
+              }}
+            >
               <Button
                 block
                 size="large"

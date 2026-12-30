@@ -225,7 +225,7 @@ export default function IncomePage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Typography.Title level={3} className="!mb-0">
@@ -249,8 +249,8 @@ export default function IncomePage() {
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-          <Card size="small">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
+          <Card>
             <Statistic
               title="Recorded Income (This Period)"
               value={formatINR(periodSummary.income)}
@@ -329,12 +329,12 @@ export default function IncomePage() {
         </div>
 
         {/* Desktop Table */}
-        <Card size="small" title="Income History" className="hidden md:block">
+        <Card title="Income History" className="hidden md:block">
           <Table
             rowKey="id"
             columns={columns}
             dataSource={incomeTransactions}
-            size="small"
+            size="middle"
             pagination={{ pageSize: 15, hideOnSinglePage: true }}
             locale={{ emptyText: 'No income recorded yet.' }}
           />

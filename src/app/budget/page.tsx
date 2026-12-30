@@ -473,7 +473,7 @@ export default function BudgetPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Typography.Title level={3} className="!mb-0">
@@ -497,7 +497,7 @@ export default function BudgetPage() {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           <Card size="small">
             <Statistic
               title="Personal Budget Capacity"
@@ -544,7 +544,6 @@ export default function BudgetPage() {
 
         {/* Allocation Editor Table */}
         <Card
-          size="small"
           title="Category Allocations"
           extra={
             <div className="flex flex-wrap items-center gap-2">
@@ -575,14 +574,14 @@ export default function BudgetPage() {
             columns={columns}
             dataSource={rows}
             pagination={false}
-            size="small"
+            size="middle"
             scroll={{ x: 'max-content' }}
           />
         </Card>
 
         {/* Budget Progress */}
-        <Card size="small" title="Budget Progress">
-          <div className="space-y-4">
+        <Card title="Budget Progress">
+          <div className="space-y-5">
             {evaluation.items.map((item) => {
               const tagColor =
                 item.status === 'Exceeded'

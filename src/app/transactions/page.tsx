@@ -389,7 +389,7 @@ export default function TransactionsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Typography.Title level={3} className="!mb-0">
@@ -411,7 +411,7 @@ export default function TransactionsPage() {
         </div>
 
         {/* Live Balances */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
           <Card size="small">
             <Statistic
               title="Total Balance"
@@ -446,7 +446,7 @@ export default function TransactionsPage() {
         </div>
 
         {/* Filters */}
-        <Card size="small" title="Filter & Search">
+        <Card title="Filter & Search">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <Input
               size="large"
@@ -636,12 +636,12 @@ export default function TransactionsPage() {
         </div>
 
         {/* Tablet & Desktop Table (>= 768px) */}
-        <Card size="small" className="hidden md:block">
+        <Card className="hidden md:block">
           <Table
             rowKey="id"
             columns={columns}
             dataSource={filteredTransactions}
-            size="small"
+            size="middle"
             pagination={{ pageSize: 20, hideOnSinglePage: true }}
             locale={{ emptyText: 'No transactions match your filters.' }}
           />

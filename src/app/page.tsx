@@ -262,7 +262,7 @@ export default function DashboardPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-8">
         {/* Header + Period Filter */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -288,7 +288,7 @@ export default function DashboardPage() {
         </div>
 
         {/* 1. Three Prominent Primary Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           <Card>
             <Statistic
               title="Income"
@@ -363,7 +363,6 @@ export default function DashboardPage() {
         {/* 2. Main Chart — Income vs Personal Expenses vs Family Support */}
         <Card
           title="Income vs Personal Expenses vs Family Support"
-          size="small"
           className="min-w-0"
         >
           <div className="h-64 sm:h-72 w-full min-w-0">
@@ -400,10 +399,9 @@ export default function DashboardPage() {
         </Card>
 
         {/* 3. Where Your Money Goes + 4. Family Support */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card
             title="Where Your Money Goes"
-            size="small"
             extra={
               <Link href="/transactions">
                 <Button size="small" type="link">
@@ -442,7 +440,6 @@ export default function DashboardPage() {
 
           <Card
             title="Family Support"
-            size="small"
             extra={
               <Link href="/family">
                 <Button size="small" type="link">
